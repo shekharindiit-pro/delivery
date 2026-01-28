@@ -1,0 +1,332 @@
+import React from "react";
+import { ICONS } from "@/contants/icons";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  AreaChart,
+  Area,
+} from "recharts";
+
+type RoutePerf = {
+  route: string;
+  expected: number;
+  actual: number;
+  atRisk: number;
+};
+type TrendPoint = { day: string; delivered: number; undelivered: number };
+
+const Reports: React.FC = () => {
+  const routePerformance = React.useMemo<RoutePerf[]>(
+    () => [
+      { route: "RT-2401", expected: 88, actual: 86, atRisk: 0 },
+      { route: "RT-2402", expected: 68, actual: 66, atRisk: 0 },
+      { route: "RT-2403", expected: 99, actual: 97, atRisk: 0 },
+      { route: "RT-2404", expected: 45, actual: 44, atRisk: 0 },
+      { route: "RT-2405", expected: 55, actual: 54, atRisk: 0 },
+      { route: "RT-2406", expected: 63, actual: 62, atRisk: 0 },
+      { route: "RT-2407", expected: 26, actual: 25, atRisk: 0 },
+      { route: "RT-2408", expected: 80, actual: 79, atRisk: 0 },
+      { route: "RT-2409", expected: 68, actual: 67, atRisk: 0 },
+      { route: "RT-2410", expected: 48, actual: 47, atRisk: 0 },
+      { route: "RT-2411", expected: 75, actual: 74, atRisk: 0 },
+    ],
+    []
+  );
+
+  const compliance = React.useMemo(
+    () => ({
+      pct: 75,
+      completed: 1847,
+      missing: 127,
+      pending: 89,
+    }),
+    []
+  );
+
+  const complianceSegments = React.useMemo(
+    () => [
+      { name: "Completed", value: compliance.completed, color: "#01daae" },
+      { name: "Missing Events", value: compliance.missing, color: "#ffa600" },
+      { name: "Pending", value: compliance.pending, color: "#f04949" },
+    ],
+    [compliance]
+  );
+
+  const trend = React.useMemo<TrendPoint[]>(
+    () => [
+      { day: "Mon", delivered: 50, undelivered: 6 },
+      { day: "Tue", delivered: 63, undelivered: 5 },
+      { day: "Wed", delivered: 56, undelivered: 9 },
+      { day: "Thu", delivered: 68, undelivered: 7 },
+      { day: "Fri", delivered: 76, undelivered: 11 },
+      { day: "Sat", delivered: 78, undelivered: 15 },
+      { day: "Sun", delivered: 82, undelivered: 6 },
+    ],
+    []
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <div className="text-[20px] font-bold text-[#070f1b]">
+            Reports Overfolio
+          </div>
+          <div className="text-[14px] text-[#888889]">
+            System-generated delivery and performance reports
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="h-10 rounded-[10px] px-4 bg-[#f8f8fa] border border-black/5 flex items-center justify-center gap-2 w-full sm:w-auto"
+        >
+          <img src={ICONS.export} alt="export" className="w-[18px] h-[18px]" />
+          <span className="text-[13px] font-medium text-[#888889]">Export</span>
+        </button>
+      </div>
+
+      {/* Top row */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4">
+        {/* Bar chart card */}
+        <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="text-[16px] sm:text-[18px] font-bold text-[#070f1b]">
+              Route Performance Comparison
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[#070f1b]">
+              <div className="flex items-center gap-2">
+                <span className="w-[10px] h-[10px] rounded-full bg-[#0882df]" />
+                Expected Pace
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-[10px] h-[10px] rounded-full bg-[#01daae]" />
+                Actual Pace
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-[10px] h-[10px] rounded-full bg-[#ffa600]" />
+                At Risk
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 h-[280px] sm:h-[320px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={routePerformance}
+                barCategoryGap={22}
+                margin={{ top: 6, right: 8, left: -30, bottom: 0 }}
+              >
+                <defs>
+                  {/* Figma-style vertical gradient bar */}
+                  <linearGradient id="routePerfBar" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stopColor="#01daae" />
+                    <stop offset="100%" stopColor="#0882df" />
+                  </linearGradient>
+                </defs>
+
+                <CartesianGrid
+                  stroke="#eff1f8"
+                  vertical={false}
+                  strokeDasharray="3 3"
+                />
+                <XAxis
+                  dataKey="route"
+                  tick={{ fontSize: 11, fill: "#888889" }}
+                  interval="preserveStartEnd"
+                  axisLine={false}
+                  tickLine={false}
+                  tickMargin={10}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: "#888889" }}
+                  domain={[0, 100]}
+                  ticks={[0, 25, 50, 75, 100]}
+                  tickFormatter={(v) => `${v}%`}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "#fff",
+                    border: "0",
+                    borderRadius: "10px",
+                    boxShadow: "0px 0px 14px rgba(20,34,66,0.18)",
+                    fontSize: "12px",
+                  }}
+                />
+                {/* One bar per route, gradient fill like Figma */}
+                <Bar
+                  dataKey="expected"
+                  fill="url(#routePerfBar)"
+                  radius={[6, 6, 0, 0]}
+                  barSize={36}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Compliance card */}
+        <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-6">
+          <div className="text-[16px] sm:text-[18px] font-bold text-[#070f1b]">
+            Event Completion Status
+          </div>
+
+          <div className="mt-4 flex items-center justify-center">
+            <div className="relative w-[180px] h-[180px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={complianceSegments}
+                    dataKey="value"
+                    innerRadius={62}
+                    outerRadius={86}
+                    startAngle={90}
+                    endAngle={-270}
+                    stroke="none"
+                    paddingAngle={2}
+                  >
+                    {complianceSegments.map((seg) => (
+                      <Cell key={seg.name} fill={seg.color} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <div className="text-[32px] font-bold text-[#070f1b] leading-[32px]">
+                  {compliance.pct}%
+                </div>
+                <div className="text-[14px] text-[#888889]">Compliance</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-2">
+            {[
+              {
+                label: "Completed",
+                value: compliance.completed.toLocaleString(),
+                color: "#01daae",
+              },
+              {
+                label: "Missing Events",
+                value: compliance.missing.toLocaleString(),
+                color: "#ffa601",
+              },
+              {
+                label: "Pending",
+                value: compliance.pending.toLocaleString(),
+                color: "#f04949",
+              },
+            ].map((row) => (
+              <div
+                key={row.label}
+                className="flex items-center justify-between px-3 py-2"
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-[10px] h-[10px] rounded-full"
+                    style={{ backgroundColor: row.color }}
+                  />
+                  <span className="text-[12px] text-[#070f1b]">
+                    {row.label}
+                  </span>
+                </div>
+                <div className="text-[14px] font-bold text-[#070f1b]">
+                  {row.value}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Trend card */}
+      <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-6">
+        <div className="text-[16px] sm:text-[18px] font-bold text-[#070f1b]">
+          Daily Performance Trend
+        </div>
+
+        <div className="mt-4 h-[300px] sm:h-[360px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={trend} margin={{ left: -30 }}>
+              <defs>
+                <linearGradient id="deliveredFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#01daae" stopOpacity={0.18} />
+                  <stop offset="100%" stopColor="#01daae" stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient
+                  id="undeliveredFill"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop offset="0%" stopColor="#f04949" stopOpacity={0.16} />
+                  <stop offset="100%" stopColor="#f04949" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+
+              <CartesianGrid stroke="#eff1f8" vertical={false} />
+              <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#888889" }} />
+              <YAxis
+                tick={{ fontSize: 11, fill: "#888889" }}
+                domain={[0, 100]}
+                ticks={[0, 25, 50, 75, 100]}
+              />
+              <Tooltip
+                contentStyle={{
+                  background: "#fff",
+                  border: "0",
+                  borderRadius: "10px",
+                  boxShadow: "0px 0px 14px rgba(20,34,66,0.18)",
+                  fontSize: "12px",
+                }}
+              />
+
+              <Area
+                type="monotone"
+                dataKey="delivered"
+                stroke="#01daae"
+                fill="url(#deliveredFill)"
+                strokeWidth={2}
+              />
+              <Area
+                type="monotone"
+                dataKey="undelivered"
+                stroke="#f04949"
+                fill="url(#undeliveredFill)"
+                strokeWidth={2}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="mt-3 flex items-center justify-center gap-6 text-[12px] text-[#070f1b]">
+          <div className="flex items-center gap-2">
+            <span className="w-[10px] h-[10px] rounded-full bg-[#01daae]" />
+            Delivered
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-[10px] h-[10px] rounded-full bg-[#f04949]" />
+            Undelivered
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Reports;
