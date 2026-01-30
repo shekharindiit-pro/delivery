@@ -38,13 +38,13 @@ export const Select: React.FC<SelectProps> = ({
   return (
     <div className={["relative", wrapperClassName].join(" ").trim()}>
       {hasStart && (
-        <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none">
+        <div className={`absolute left-4  pointer-events-none ${error ? 'top-[17px]' : 'top-1/2 -translate-y-1/2'}`}>
           {startIcon}
         </div>
       )}
 
       {hasEnd && (
-        <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none">
+        <div className={`absolute right-4  pointer-events-none ${error ? 'top-[17px]' : 'top-1/2 -translate-y-1/2'}`}>
           {endIcon}
         </div>
       )}

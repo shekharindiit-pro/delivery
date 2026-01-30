@@ -9,6 +9,14 @@ const GET_PRESIGNED_URL = base + "auth/get-presigned-url";
 const GET_ALL_DROPDOWNS = base + "admin/get-all-dropdowns";
 const GET_ALL_USERS = base + "admin/get-all-users";
 const ADD_USER = base + "admin/add-user";
+const UPDATE_USER = base + "admin/update-user";
+const DELETE_USER = base + "admin/delete-user";
+const REFRESH_ORDERS = base + "admin/refresh-orders";
+const REFRESH_ORDERS_DETAILS = base + "admin/refresh-orders-details";
+const GET_ALL_ORDERS = base + "admin/get-all-orders";
+const GET_ORDER_BY_ID = base + "admin/get-order-by-id";
+const GET_ALL_DRIVERS = base + "admin/get-all-drivers";
+const GET_DRIVER_BY_ID = base + "admin/get-driver-by-id";
 
 export {
   USER_LOGIN_URL,
@@ -16,8 +24,16 @@ export {
   GET_ALL_DROPDOWNS,
   GET_ALL_USERS,
   ADD_USER,
+  UPDATE_USER,
   RESET_PASSWORD,
   UPDATE_PROFILE_URL,
+  DELETE_USER,
   CHANGE_PASSWORD_URL,
-  GET_PRESIGNED_URL
+  GET_PRESIGNED_URL,
+  REFRESH_ORDERS,
+  REFRESH_ORDERS_DETAILS,
+  GET_ALL_ORDERS,
+  GET_ORDER_BY_ID,
+  GET_ALL_DRIVERS,
+  GET_DRIVER_BY_ID
 };

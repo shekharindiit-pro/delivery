@@ -71,8 +71,32 @@ const Users: React.FC = () => {
   const [siteOptions, setSiteOptions] = React.useState<Array<{ value: string; label: string }>>([]);
   const [profileImage, setProfileImage] = React.useState<string>("");
   const [profileImageFile, setProfileImageFile] = React.useState<File | null>(null);
+  const [usersData, setUsersData] = React.useState<UserRow[]>([]);
+  const [usersLoading, setUsersLoading] = React.useState(true);
+  const [editUserOpen, setEditUserOpen] = React.useState(false);
+  const [editingUser, setEditingUser] = React.useState<UserRow | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
+  const [userToDelete, setUserToDelete] = React.useState<UserRow | null>(null);
+  const [deleteLoading, setDeleteLoading] = React.useState(false);
 
-  const { handle_get_all_users_req, handle_add_user_req, handle_get_presigned_url_req } = HandleApiRequest();
+  const { handle_get_all_users_req, handle_add_user_req, handle_get_presigned_url_req, handle_update_user_req, handle_delete_user_req } = HandleApiRequest();
+
+  // Transform API user data to UserRow format
+  const transformUserData = (apiUser: any): UserRow => {
+    return {
+      id: apiUser._id,
+      name: apiUser.name,
+      email: apiUser.email,
+      avatar: apiUser.profile_picture || IMAGES.Avatar1, // fallback to default avatar
+      contact: apiUser.phone,
+      role: apiUser.role?.name || 'N/A',
+      areas: apiUser.area?.name || 'All',
+      site: apiUser.site?.name || 'N/A', // Map site data if available
+      score: 'N/A', // No score data in provided structure
+      profit: 'N/A', // No profit data in provided structure
+      status: apiUser.status === 'active' ? 'Active' : 'Inactive' as UserStatus
+    };
+  };
 
   // Helper function to get role name from value
   const getRoleName = (roleValue: string) => {
@@ -86,9 +110,17 @@ const Users: React.FC = () => {
     return roleName === "Area Manager" || roleName === "Site Delivery";
   };
 
-  const shouldShowSite = (roleValue: string) => {
+  const shouldShowSite = (roleValue: string, regionValue?: string) => {
     const roleName = getRoleName(roleValue);
-    return roleName === "Area Manager" || roleName === "Site Manager" || roleName === "Site Delivery";
+    const showBasedOnRole = roleName === "Area Manager" || roleName === "Site Manager" || roleName === "Site Delivery";
+
+    // If role qualifies, check if region is not "All"
+    if (showBasedOnRole && regionValue) {
+      const selectedRegion = regionOptions.find(r => r.value === regionValue);
+      return selectedRegion?.label !== "All";
+    }
+
+    return showBasedOnRole && !regionValue; // Show if no region selected yet
   };
 
   // Validation schema - recreate when roleOptions change
@@ -102,8 +134,8 @@ const Users: React.FC = () => {
       then: (schema) => schema.required("Region is required"),
       otherwise: (schema) => schema.notRequired(),
     }),
-    site: yup.string().when("role", {
-      is: (role: string) => shouldShowSite(role),
+    site: yup.string().when(["role", "region"], {
+      is: (role: string, region: string) => shouldShowSite(role, region),
       then: (schema) => schema.required("Site is required"),
       otherwise: (schema) => schema.notRequired(),
     }),
@@ -129,49 +161,96 @@ const Users: React.FC = () => {
     reset,
     formState: { errors },
   } = form;
+  const fetchDropdowns = async () => {
+    try {
+      setDropdownsLoading(true);
+      setUsersLoading(true);
+      const response = await handle_get_all_users_req({});
 
+      if (response.success) {
+        // Transform and set users data
+        if (response.body.users) {
+          const transformedUsers = response.body.users.map(transformUserData);
+          setUsersData(transformedUsers);
+        }
+
+        // Map roles to dropdown options
+        if (response.body.roles) {
+          setRoleOptions(response.body.roles.map((role: any) => ({
+            value: role._id || role.name,
+            label: role.name
+          })));
+        }
+
+        // Map areas to dropdown options
+        if (response.body.areas) {
+          setRegionOptions(response.body.areas.map((area: any) => ({
+            value: area._id || area.name,
+            label: area.name
+          })));
+        }
+
+        // Map sites to dropdown options
+        if (response.body.sites) {
+          setSiteOptions(response.body.sites.map((site: any) => ({
+            value: site._id || site.name,
+            label: site.name
+          })));
+        }
+      }
+    } catch (error) {
+      console.error("Error fetching dropdowns:", error);
+    } finally {
+      setDropdownsLoading(false);
+      setUsersLoading(false);
+    }
+  };
   // Fetch dropdowns on component mount
   React.useEffect(() => {
-    const fetchDropdowns = async () => {
-      try {
-        setDropdownsLoading(true);
-        const response = await handle_get_all_users_req({});
-
-        if (response.success) {
-
-          // Map roles to dropdown options
-          if (response.body.roles) {
-            setRoleOptions(response.body.roles.map((role: any) => ({
-              value: role._id || role.name,
-              label: role.name
-            })));
-          }
-
-          // Map areas to dropdown options
-          if (response.body.areas) {
-            setRegionOptions(response.body.areas.map((area: any) => ({
-              value: area._id || area.name,
-              label: area.name
-            })));
-          }
-
-          // Map sites to dropdown options
-          if (response.body.sites) {
-            setSiteOptions(response.body.sites.map((site: any) => ({
-              value: site._id || site.name,
-              label: site.name
-            })));
-          }
-        }
-      } catch (error) {
-        console.error("Error fetching dropdowns:", error);
-      } finally {
-        setDropdownsLoading(false);
-      }
-    };
-
     fetchDropdowns();
   }, []);
+
+  // Populate form when editing user
+  React.useEffect(() => {
+    if (editingUser && editUserOpen) {
+      setValue("name", editingUser.name);
+      setValue("email", editingUser.email);
+      setValue("phone", editingUser.contact);
+
+      // Find role ID from role name
+      const roleOption = roleOptions.find(r => r.label === editingUser.role);
+      if (roleOption) {
+        setValue("role", roleOption.value);
+      } else {
+        setValue("role", "");
+      }
+
+      // Find region ID from area name
+      const regionOption = regionOptions.find(r => r.label === editingUser.areas);
+      if (regionOption) {
+        setValue("region", regionOption.value);
+      } else {
+        setValue("region", "");
+      }
+
+      // Find site ID from site name - check if user has a site
+      if (editingUser.site && editingUser.site !== 'N/A') {
+        const siteOption = siteOptions.find(s => s.label === editingUser.site);
+        if (siteOption) {
+          setValue("site", siteOption.value);
+        } else {
+          setValue("site", "");
+        }
+      } else {
+        setValue("site", "");
+      }
+
+      // Set profile image if available
+      if (editingUser.avatar) {
+        setProfileImage(editingUser.avatar);
+      }
+    }
+  }, [editingUser, editUserOpen, setValue, roleOptions, regionOptions, siteOptions]);
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -220,8 +299,8 @@ const Users: React.FC = () => {
         email: data.email,
         phone: data.phone,
         role: data.role,
-        ...(data.region && { area: data.region }),
-        ...(data.site && { site: data.site }),
+        area: shouldShowRegion(data.role) ? (data.region || null) : null,
+        site: shouldShowSite(data.role, data.region) ? (data.site || null) : null,
       };
 
       // Upload image if a new one is selected
@@ -263,7 +342,8 @@ const Users: React.FC = () => {
         reset();
         setProfileImage("");
         setProfileImageFile(null);
-        toast.success("User added successfully");
+        toast.success("User added successfully.");
+        fetchDropdowns();
         // You can add toast notification here if needed
       } else {
         toast.error(response.message);
@@ -274,181 +354,121 @@ const Users: React.FC = () => {
     }
   };
 
-  const data = React.useMemo<UserRow[]>(
-    () => [
-      {
-        id: "1",
-        name: "Donna Gray",
-        email: "donngrey@gmail.com",
-        avatar: IMAGES.Avatar1,
-        contact: "+1 234 567 8901",
-        role: "VP of Operations",
-        areas: "All",
-        site: "Philadelphia",
-        score: "90%",
-        profit: "$14,200",
-        status: "Active",
-      },
-      {
-        id: "2",
-        name: "Artsiom Zajac",
-        email: "aert.zaj@gmail.com",
-        avatar: IMAGES.Avatar2,
-        contact: "+1 786 542 4212",
-        role: "Area Manager",
-        areas: "North",
-        site: "Miami",
-        score: "85%",
-        profit: "$12,450",
-        status: "Inactive",
-      },
-      {
-        id: "3",
-        name: "Manuel Pérez",
-        email: "manu.pers1@gmail.com",
-        avatar: IMAGES.Avatar3,
-        contact: "+1 789 012 3456",
-        role: "Area Manager",
-        areas: "South",
-        site: "Charlotte",
-        score: "85%",
-        profit: "$13,600",
-        status: "Active",
-      },
-      {
-        id: "4",
-        name: "Daniel Hall",
-        email: "danialhall@gmail.com",
-        avatar: IMAGES.Avatar4,
-        contact: "+1 345 678 9012",
-        role: "Site Manager",
-        areas: "North",
-        site: "Raleigh",
-        score: "75%",
-        profit: "$9,800",
-        status: "Active",
-      },
-      {
-        id: "5",
-        name: "Emma Johnson",
-        email: "emma.james@gmail.com",
-        avatar: IMAGES.Avatar5,
-        contact: "+1 456 789 0123",
-        role: "Site Manager",
-        areas: "South",
-        site: "Nashville",
-        score: "88%",
-        profit: "$11,300",
-        status: "Active",
-      },
-      {
-        id: "6",
-        name: "Carlos Reyes",
-        email: "carlos.reyes@gmail.com",
-        avatar: IMAGES.Avatar1,
-        contact: "+1 567 890 1234",
-        role: "Site Manager",
-        areas: "South",
-        site: "Harrisburg",
-        score: "92%",
-        profit: "$15,000",
-        status: "Active",
-      },
-      {
-        id: "7",
-        name: "Sara Lee",
-        email: "sara.lee34@gmail.com",
-        avatar: IMAGES.Avatar2,
-        contact: "+1 678 901 2345",
-        role: "Site Manager",
-        areas: "North",
-        site: "Chicago",
-        score: "80%",
-        profit: "$10,500",
-        status: "Active",
-      },
-      {
-        id: "8",
-        name: "Jack Smith",
-        email: "jacksmith12@gmail.com",
-        avatar: IMAGES.Avatar3,
-        contact: "+1 890 123 4567",
-        role: "Site Manager",
-        areas: "South",
-        site: "Delaware",
-        score: "87%",
-        profit: "$11,700",
-        status: "Inactive",
-      },
-      // duplicate rows to simulate 50 total like Figma
-      ...Array.from({ length: 42 }).map((_, i) => {
-        const base = [
-          {
-            name: "Donna Gray",
-            email: "donngrey@gmail.com",
-            avatar: IMAGES.Avatar1,
-            contact: "+1 234 567 8901",
-            role: "VP of Operations",
-            areas: "All",
-            score: "90%",
-            profit: "$14,200",
-            status: "Active" as const,
-          },
-          {
-            name: "Artsiom Zajac",
-            email: "aert.zaj@gmail.com",
-            avatar: IMAGES.Avatar2,
-            contact: "+1 786 542 4212",
-            role: "Area Manager",
-            areas: "North",
-            score: "85%",
-            profit: "$12,450",
-            status: "Inactive" as const,
-          },
-          {
-            name: "Manuel Pérez",
-            email: "manu.pers1@gmail.com",
-            avatar: IMAGES.Avatar3,
-            contact: "+1 789 012 3456",
-            role: "Area Manager",
-            areas: "South",
-            score: "85%",
-            profit: "$13,600",
-            status: "Active" as const,
-          },
-        ][i % 3];
+  const onUpdateSubmit = async (data: any) => {
+    if (!editingUser) return;
 
-        return {
-          id: String(9 + i),
-          ...base,
-          site: [
-            "Philadelphia",
-            "Miami",
-            "Charlotte",
-            "Raleigh",
-            "Nashville",
-            "Harrisburg",
-            "Chicago",
-            "Delaware",
-            "Cleveland",
-          ][i % 9],
-        } satisfies UserRow;
-      }),
-    ],
-    []
-  );
+    try {
+      setLoading(true);
+      let apiData = {
+        id: editingUser.id,
+        name: data.name,
+        email: data.email,
+        phone: data.phone,
+        role: data.role,
+        area: shouldShowRegion(data.role) ? (data.region || null) : null,
+        site: shouldShowSite(data.role, data.region) ? (data.site || null) : null,
+      };
 
+      // Upload image if a new one is selected
+      if (profileImageFile) {
+        try {
+          const filename = profileImageFile.name;
+          const filetype = profileImageFile.type;
+
+          const uploadData = {
+            fileName: filename,
+            fileType: filetype,
+          };
+
+          const res = await handle_get_presigned_url_req(uploadData);
+          if (res.success) {
+            const { url, newfileUrl } = res.body;
+            const uploadRes = await fetch(url, {
+              method: "PUT",
+              headers: {
+                "Content-Type": filetype,
+              },
+              body: profileImageFile,
+            });
+
+            if (uploadRes.ok) {
+              apiData.profile_picture = newfileUrl;
+            }
+          }
+        } catch (uploadError) {
+          console.error("Image upload error:", uploadError);
+          // Continue with user update even if image upload fails
+        }
+      }
+
+      const response = await handle_update_user_req(apiData);
+
+      if (response.success) {
+        setEditUserOpen(false);
+        setEditingUser(null);
+        reset();
+        setProfileImage("");
+        setProfileImageFile(null);
+        toast.success("User updated successfully.");
+        // Refresh users list after successful update
+        fetchDropdowns();
+      } else {
+        toast.error(response.message);
+      }
+      setLoading(false);
+    } catch (error) {
+      setLoading(false);
+    }
+  };
+
+  const onDeleteUser = async () => {
+    if (!userToDelete) return;
+
+    try {
+      setDeleteLoading(true);
+      const response = await handle_delete_user_req({ id: userToDelete.id });
+
+      if (response.success) {
+        setDeleteConfirmOpen(false);
+        setUserToDelete(null);
+        toast.success("User deleted successfully.");
+        // Refresh users list after successful delete
+        fetchDropdowns();
+      } else {
+        toast.error(response.message || "Failed to delete user.");
+      }
+    } catch (error) {
+      toast.error("An error occurred while deleting user.");
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  // Use API data instead of static data
+  const data = usersData;
+
+  // Dynamic filter options based on actual data and API dropdowns
   const roles = React.useMemo(
-    () => Array.from(new Set(data.map((d) => d.role))).sort(),
+    () => {
+      const userRoles = Array.from(new Set(data.map((d) => d.role))).sort();
+      return ['All', ...userRoles];
+    },
     [data]
   );
   const areas = React.useMemo(
-    () => Array.from(new Set(data.map((d) => d.areas))).sort(),
+    () => {
+      const userAreas = Array.from(new Set(data.map((d) => d.areas))).sort();
+      return ['All', ...userAreas];
+    },
     [data]
   );
   const sites = React.useMemo(
-    () => Array.from(new Set(data.map((d) => d.site))).sort(),
-    [data]
+    () => {
+      // Use site options from API instead of user-assigned sites
+      const siteNames = siteOptions.map(option => option.label);
+      return ['All', ...siteNames.sort()];
+    },
+    [siteOptions]
   );
 
   const filtered = React.useMemo(() => {
@@ -601,7 +621,7 @@ const Users: React.FC = () => {
   return (
     <>
       {
-        dropdownsLoading ? (
+        dropdownsLoading || usersLoading ? (
           <div className="loaderdiv" >
             <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
           </div >
@@ -666,6 +686,10 @@ const Users: React.FC = () => {
                     // close any open overlays first
                     setMenu(null);
                     setFiltersOpen(false);
+                    // Reset form and clear profile image for new user
+                    reset();
+                    setProfileImage("");
+                    setProfileImageFile(null);
                     setAddUserOpen(true);
                   }}
                   className="h-[40px] rounded-[10px] px-4 text-[14px] font-medium text-white w-full sm:w-auto"
@@ -795,6 +819,7 @@ const Users: React.FC = () => {
                         error={errors.role?.message}
                       />
 
+
                       {/* Region */}
                       {shouldShowRegion(watch("role")) && (
                         <Select
@@ -822,7 +847,7 @@ const Users: React.FC = () => {
                       )}
 
                       {/* Site */}
-                      {shouldShowSite(watch("role")) && (
+                      {shouldShowSite(watch("role"), watch("region")) && (
                         <Select
                           value={watch("site")}
                           onChange={(e) => setValue("site", e.target.value)}
@@ -861,6 +886,194 @@ const Users: React.FC = () => {
                       }}
                     >
                       {loading ? <Loader /> : "Add"}
+                    </button>
+                  </div>
+                </div>
+              </SheetContent>
+            </Sheet>
+
+            {/* Edit User Sheet */}
+            <Sheet open={editUserOpen} onOpenChange={setEditUserOpen}>
+              <SheetOverlay onClick={() => setEditUserOpen(false)} />
+              <SheetContent>
+                <div className="flex flex-col h-full">
+                  <div className="px-5 py-5 flex items-center justify-between">
+                    <div className="text-[18px] font-bold text-[#070f1b]">
+                      Edit User
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditUserOpen(false)}
+                      className="w-9 h-9 rounded-full  flex items-center justify-center"
+                      aria-label="Close"
+                    >
+                      <img src={ICONS.close} alt="Close" className="w-6 h-6" />
+                    </button>
+                  </div>
+
+                  <div className="px-5 pb-5 flex-1 overflow-y-auto">
+                    <div className="text-[12px] text-[#888889] mb-4">
+                      Edit user information
+                    </div>
+
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="w-12 h-12 rounded-full bg-[#f8f8fa] border border-[#eff1f8] flex items-center justify-center overflow-hidden">
+                        {profileImage ? (
+                          <img
+                            src={profileImage}
+                            alt="Profile Preview"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <UserIcon fill="#888889" />
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="text-[13px] text-[#0882df] underline"
+                      >
+                        Upload Profile Image
+                      </button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleImageChange}
+                      />
+                    </div>
+
+                    <form onSubmit={handleSubmit(onUpdateSubmit)} className="flex flex-col gap-3">
+                      {/* Name */}
+                      <div>
+                        <Input
+                          {...register("name")}
+                          placeholder="Name"
+                          startIcon={<UserIcon fill="#070F1B" />}
+                          className={errors.name ? "border-red-500" : ""}
+                        />
+                        {errors.name && (
+                          <p className="text-red-500 text-sm mt-1">{errors.name.message}</p>
+                        )}
+                      </div>
+
+                      {/* Email */}
+                      <div>
+                        <Input
+                          {...register("email")}
+                          placeholder="Email"
+                          startIcon={
+                            <img src={ICONS.email} alt="Email" className="w-5 h-5" />
+                          }
+                          className={errors.email ? "border-red-500" : ""}
+                        />
+                        {errors.email && (
+                          <p className="text-red-500 text-sm mt-1">{errors.email.message}</p>
+                        )}
+                      </div>
+
+                      {/* Phone */}
+                      <div>
+                        <Input
+                          {...register("phone")}
+                          placeholder="Phone Number"
+                          startIcon={
+                            <img src={ICONS.phone} alt="Phone" className="w-5 h-5" />
+                          }
+                          className={errors.phone ? "border-red-500" : ""}
+                        />
+                        {errors.phone && (
+                          <p className="text-red-500 text-sm mt-1">{errors.phone.message}</p>
+                        )}
+                      </div>
+
+                      {/* Role (native select, styled like input) */}
+                      <Select
+                        value={watch("role")}
+                        onChange={(e) => setValue("role", e.target.value)}
+                        aria-label="Role"
+                        placeholder="Select Role"
+                        startIcon={
+                          <img src={ICONS.bubble} alt="" className="w-5 h-5" />
+                        }
+                        endIcon={
+                          <img
+                            src={ICONS.chevronDownIcon}
+                            alt=""
+                            className="w-5 h-5"
+                          />
+                        }
+                        options={dropdownsLoading ? [] : roleOptions}
+                        error={errors.role?.message}
+                      />
+
+                      {/* Region */}
+                      {shouldShowRegion(watch("role")) && (
+                        <Select
+                          value={watch("region")}
+                          onChange={(e) => setValue("region", e.target.value)}
+                          aria-label="Region"
+                          placeholder="Select Region"
+                          startIcon={
+                            <img
+                              src={ICONS.mapMarkerIcon}
+                              alt="Map Marker"
+                              className="w-5 h-5"
+                            />
+                          }
+                          endIcon={
+                            <img
+                              src={ICONS.chevronDownIcon}
+                              alt=""
+                              className="w-5 h-5"
+                            />
+                          }
+                          options={dropdownsLoading ? [] : regionOptions}
+                          error={errors.region?.message}
+                        />
+                      )}
+
+                      {/* Site */}
+                      {shouldShowSite(watch("role"), watch("region")) && (
+                        <Select
+                          value={watch("site")}
+                          onChange={(e) => setValue("site", e.target.value)}
+                          aria-label="Site"
+                          placeholder="Select Site"
+                          startIcon={
+                            <img
+                              src={ICONS.siteIcon}
+                              alt="Site"
+                              className="w-5 h-5"
+                            />
+                          }
+                          endIcon={
+                            <img
+                              src={ICONS.chevronDownIcon}
+                              alt=""
+                              className="w-5 h-5"
+                            />
+                          }
+                          options={dropdownsLoading ? [] : siteOptions}
+                          error={errors.site?.message}
+                        />
+                      )}
+                    </form>
+                  </div>
+
+                  <div className="p-5 border-t border-[#eff1f8]">
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      onClick={handleSubmit(onUpdateSubmit)}
+                      className="w-full h-[48px] rounded-[12px] text-[14px] font-semibold text-white"
+                      style={{
+                        backgroundImage:
+                          "linear-gradient(107.07deg, rgb(8, 130, 223) 5.82%, rgb(0, 218, 174) 109.66%)",
+                      }}
+                    >
+                      {loading ? <Loader /> : "Update User"}
                     </button>
                   </div>
                 </div>
@@ -1029,14 +1242,22 @@ const Users: React.FC = () => {
                     <button
                       type="button"
                       className="w-full text-left px-4 py-3 text-[14px] text-[#070f1b] hover:bg-[#f8f8fa]"
-                      onClick={() => setMenu(null)}
+                      onClick={() => {
+                        setEditingUser(menu.user);
+                        setEditUserOpen(true);
+                        setMenu(null);
+                      }}
                     >
                       Edit
                     </button>
                     <button
                       type="button"
                       className="w-full text-left px-4 py-3 text-[14px] text-[#f04949] hover:bg-[#f8f8fa]"
-                      onClick={() => setMenu(null)}
+                      onClick={() => {
+                        setUserToDelete(menu.user);
+                        setDeleteConfirmOpen(true);
+                        setMenu(null);
+                      }}
                     >
                       Delete
                     </button>
@@ -1044,6 +1265,46 @@ const Users: React.FC = () => {
                 </>,
                 document.body
               )}
+
+            {/* Delete Confirmation Modal */}
+            {deleteConfirmOpen && (
+              createPortal(
+                <>
+                  <div className="fixed inset-0 bg-black/50 z-[1300]" />
+                  <div className="fixed inset-0 z-[1301] flex items-center justify-center p-4">
+                    <div className="bg-white rounded-[18px] shadow-[0px_4px_24px_rgba(0,0,0,0.1)] max-w-[400px] w-full p-6">
+                      <div className="text-[18px] font-bold text-[#070f1b] mb-2">
+                        Confirm Delete
+                      </div>
+                      <div className="text-[14px] text-[#888889] mb-6">
+                        Are you sure you want to delete {userToDelete?.name}? This action cannot be undone.
+                      </div>
+                      <div className="flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteConfirmOpen(false);
+                            setUserToDelete(null);
+                          }}
+                          className="flex-1 h-[44px] rounded-[12px] border border-[#eff1f8] bg-white text-[14px] font-semibold text-[#070f1b] hover:bg-[#f8f8fa]"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onDeleteUser}
+                          disabled={deleteLoading}
+                          className="flex-1 h-[44px] rounded-[12px] bg-[#f04949] text-[14px] font-semibold text-white hover:bg-[#e03e3e] disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {deleteLoading ? <Loader /> : "Delete"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </>,
+                document.body
+              )
+            )}
           </div>
         )}
     </>

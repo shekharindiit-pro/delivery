@@ -1,6 +1,24 @@
 import { useContext } from "react";
 import { AxiosStoreContext } from "@common/context/axiosStore";
-import { USER_LOGIN_URL, USER_FORGOT_PASSWORD, RESET_PASSWORD, UPDATE_PROFILE_URL, CHANGE_PASSWORD_URL, GET_PRESIGNED_URL, GET_ALL_DROPDOWNS, GET_ALL_USERS, ADD_USER } from "@common/config/api/url";
+import {
+  USER_LOGIN_URL,
+  USER_FORGOT_PASSWORD,
+  RESET_PASSWORD,
+  UPDATE_PROFILE_URL,
+  CHANGE_PASSWORD_URL,
+  GET_PRESIGNED_URL,
+  GET_ALL_DROPDOWNS,
+  GET_ALL_USERS,
+  ADD_USER,
+  UPDATE_USER,
+  DELETE_USER,
+  REFRESH_ORDERS,
+  REFRESH_ORDERS_DETAILS,
+  GET_ALL_ORDERS,
+  GET_ORDER_BY_ID,
+  GET_ALL_DRIVERS,
+  GET_DRIVER_BY_ID
+} from "@common/config/api/url";
 
 const HandleApiRequest = () => {
   const { userAxios } = useContext(AxiosStoreContext);
@@ -24,6 +42,10 @@ const HandleApiRequest = () => {
     const res = await userAxios.post(UPDATE_PROFILE_URL, data);
     return res.data;
   };
+  const handle_delete_user_req = async (data) => {
+    const res = await userAxios.post(DELETE_USER, data);
+    return res.data;
+  };
 
   const handle_change_password_req = async (data) => {
     const res = await userAxios.post(CHANGE_PASSWORD_URL, data);
@@ -39,6 +61,25 @@ const HandleApiRequest = () => {
     const res = await userAxios.post(GET_ALL_DROPDOWNS, data);
     return res.data;
   };
+  const handle_refresh_orders_req = async (data) => {
+    const res = await userAxios.post(REFRESH_ORDERS, data);
+    return res.data;
+  };
+
+  const handle_refresh_orders_details_req = async (data) => {
+    const res = await userAxios.post(REFRESH_ORDERS_DETAILS, data);
+    return res.data;
+  };
+
+  const handle_get_all_orders_req = async (data) => {
+    const res = await userAxios.post(GET_ALL_ORDERS, data);
+    return res.data;
+  };
+
+  const handle_get_order_by_id_req = async (data) => {
+    const res = await userAxios.post(GET_ORDER_BY_ID, data);
+    return res.data;
+  };
 
   const handle_get_all_users_req = async (data) => {
     const res = await userAxios.post(GET_ALL_USERS, data);
@@ -47,6 +88,21 @@ const HandleApiRequest = () => {
 
   const handle_add_user_req = async (data) => {
     const res = await userAxios.post(ADD_USER, data);
+    return res.data;
+  };
+
+  const handle_update_user_req = async (data) => {
+    const res = await userAxios.post(UPDATE_USER, data);
+    return res.data;
+  };
+
+  const handle_get_all_drivers_req = async (data) => {
+    const res = await userAxios.post(GET_ALL_DRIVERS, data);
+    return res.data;
+  };
+
+  const handle_get_driver_by_id_req = async (data) => {
+    const res = await userAxios.post(GET_DRIVER_BY_ID, data);
     return res.data;
   };
 
@@ -60,7 +116,16 @@ const HandleApiRequest = () => {
     handle_get_all_dropdowns_req,
     handle_get_all_users_req,
     handle_add_user_req,
+    handle_update_user_req,
+    handle_delete_user_req,
+    handle_refresh_orders_req,
+    handle_refresh_orders_details_req,
+    handle_get_all_orders_req,
+    handle_get_order_by_id_req,
+    handle_get_all_drivers_req,
+    handle_get_driver_by_id_req
   };
 };
 
 export default HandleApiRequest;
+

@@ -4,13 +4,18 @@ import { Icon } from "@iconify/react";
 import { IMAGES } from "@/contants/images";
 import { ICONS } from "@/contants/icons";
 import { useNavigate } from "react-router-dom";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Loader } from "@/components";
+import toast from "react-hot-toast";
+import { Sentry } from "react-activity";
 
 type DriverRow = {
   id: string;
+  driverNo: string;
   name: string;
   email: string;
   avatar: string;
-  vehicleType: "Bike" | "Car" | "SUV" | "Truck";
+  vehicleType: string;
   totalDeliveries: string;
   branding: string; // percent
 };
@@ -19,118 +24,85 @@ const Drivers: React.FC = () => {
   const [page, setPage] = React.useState(1);
   const perPage = 10;
   const [search, setSearch] = React.useState("");
+  const [driversLoading, setDriversLoading] = React.useState(true);
+  const [driversData, setDriversData] = React.useState<DriverRow[]>([]);
   const navigate = useNavigate();
-  const data = React.useMemo<DriverRow[]>(
-    () => [
-      {
-        id: "1",
-        name: "Michelle Martinez",
-        email: "michelle@gmail.com",
-        avatar: IMAGES.Avatar1,
-        vehicleType: "Bike",
-        totalDeliveries: "10",
-        branding: "85%",
-      },
-      {
-        id: "2",
-        name: "Lucia Romero",
-        email: "lucia@gmail.com",
-        avatar: IMAGES.Avatar2,
-        vehicleType: "Car",
-        totalDeliveries: "20",
-        branding: "86%",
-      },
-      {
-        id: "3",
-        name: "Josh Jackson",
-        email: "Josh47@gmail.com",
-        avatar: IMAGES.Avatar3,
-        vehicleType: "SUV",
-        totalDeliveries: "24",
-        branding: "92%",
-      },
-      {
-        id: "4",
-        name: "Timothy Smith",
-        email: "tim23@gmail.com",
-        avatar: IMAGES.Avatar4,
-        vehicleType: "Truck",
-        totalDeliveries: "16",
-        branding: "83%",
-      },
-      {
-        id: "5",
-        name: "Darrell Steward",
-        email: "darrell45@gmail.com",
-        avatar: IMAGES.Avatar5,
-        vehicleType: "Bike",
-        totalDeliveries: "05",
-        branding: "90%",
-      },
-      {
-        id: "6",
-        name: "Savannah Nguyen",
-        email: "sav45@gmail.com",
-        avatar: IMAGES.Avatar1,
-        vehicleType: "Bike",
-        totalDeliveries: "04",
-        branding: "91%",
-      },
-      {
-        id: "7",
-        name: "Bessie Cooper",
-        email: "bessie745@gmail.com",
-        avatar: IMAGES.Avatar2,
-        vehicleType: "SUV",
-        totalDeliveries: "12",
-        branding: "77%",
-      },
-      {
-        id: "8",
-        name: "Wade Warren",
-        email: "wade455@gmail.com",
-        avatar: IMAGES.Avatar3,
-        vehicleType: "Car",
-        totalDeliveries: "16",
-        branding: "93%",
-      },
-      // duplicate rows to simulate 50 total like Figma
-      ...Array.from({ length: 42 }).map((_, i) => {
-        const base = [
-          {
-            name: "Michelle Martinez",
-            email: "michelle@gmail.com",
-            avatar: IMAGES.Avatar1,
-            vehicleType: "Bike" as const,
-            totalDeliveries: "10",
-            branding: "85%",
-          },
-          {
-            name: "Lucia Romero",
-            email: "lucia@gmail.com",
-            avatar: IMAGES.Avatar2,
-            vehicleType: "Car" as const,
-            totalDeliveries: "20",
-            branding: "86%",
-          },
-          {
-            name: "Josh Jackson",
-            email: "Josh47@gmail.com",
-            avatar: IMAGES.Avatar3,
-            vehicleType: "SUV" as const,
-            totalDeliveries: "24",
-            branding: "92%",
-          },
-        ][i % 3];
 
-        return {
-          id: String(9 + i),
-          ...base,
-        } satisfies DriverRow;
-      }),
-    ],
-    []
-  );
+  const { handle_get_all_drivers_req, handle_get_all_orders_req } = HandleApiRequest();
+
+  // Transform API driver data to DriverRow format
+  const transformDriverData = (apiDriver: any, ordersData: any[] = []): DriverRow => {
+    // Filter orders for this driver
+    const driverOrders = ordersData.filter(order =>
+      order.driver_id === apiDriver._id ||
+      order.driver_id === apiDriver.external_driver_id
+    );
+
+    // Count delivered orders
+    const deliveredCount = driverOrders.filter(order =>
+      order.order_status === 'DeliveryCompleted'
+    ).length;
+
+    // Total assigned orders
+    const totalAssigned = driverOrders.length;
+
+    // Format as "delivered/total"
+    const deliveryStats = `${deliveredCount}/${totalAssigned}`;
+
+    return {
+      id: apiDriver._id || apiDriver.external_driver_id || '',
+      driverNo: apiDriver.driver_no || apiDriver.external_driver_id || 'N/A',
+      name: apiDriver.name || `${apiDriver.first_name || ''} ${apiDriver.last_name || ''}`.trim() || 'N/A',
+      email: apiDriver.email || 'N/A',
+      avatar: apiDriver.profile_picture || IMAGES.Avatar1,
+      vehicleType: apiDriver.vehicle || 'N/A',
+      totalDeliveries: deliveryStats,
+      branding: apiDriver.branding || 'N/A'
+    };
+  };
+
+  const fetchAllDrivers = async () => {
+    try {
+      setDriversLoading(true);
+
+      // Fetch both drivers and orders data
+      const [driversResponse, ordersResponse] = await Promise.all([
+        handle_get_all_drivers_req({}),
+        handle_get_all_orders_req({})
+      ]);
+
+      if (driversResponse.success) {
+        if (Array.isArray(driversResponse.body)) {
+          // Get orders data for delivery count calculation
+          const ordersData = ordersResponse.success && Array.isArray(ordersResponse.body)
+            ? ordersResponse.body
+            : [];
+
+          const transformedDrivers = driversResponse.body.map(driver =>
+            transformDriverData(driver, ordersData)
+          );
+          setDriversData(transformedDrivers);
+        } else {
+          setDriversData([]);
+        }
+      } else {
+        toast.error(driversResponse.message || "Failed to fetch drivers.");
+        setDriversData([]);
+      }
+    } catch (error) {
+      toast.error("An error occurred while fetching drivers.");
+      setDriversData([]);
+    } finally {
+      setDriversLoading(false);
+    }
+  };
+
+  // Fetch drivers on component mount
+  React.useEffect(() => {
+    fetchAllDrivers();
+  }, []);
+  // Use API data instead of static data
+  const data = driversData;
 
   const filtered = React.useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -167,7 +139,7 @@ const Drivers: React.FC = () => {
                 {row.name}
               </div>
               <div className="text-[11px] text-[#888889] leading-[16px] truncate">
-                {row.email}
+                ID: {row.driverNo}
               </div>
             </div>
           </div>
@@ -214,8 +186,8 @@ const Drivers: React.FC = () => {
                 state: {
                   driver: {
                     id: row.id,
+                    driverNo: row.driverNo,
                     name: row.name,
-                    email: row.email,
                     vehicleType: row.vehicleType,
                   },
                 },
@@ -232,7 +204,13 @@ const Drivers: React.FC = () => {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <>
+      {driversLoading ? (
+        <div className="loaderdiv">
+          <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -279,7 +257,7 @@ const Drivers: React.FC = () => {
                     {row.name}
                   </div>
                   <div className="text-[12px] text-[#888889] truncate">
-                    {row.email}
+                    ID: {row.driverNo}
                   </div>
                 </div>
               </div>
@@ -292,8 +270,8 @@ const Drivers: React.FC = () => {
                     state: {
                       driver: {
                         id: row.id,
+                        driverNo: row.driverNo,
                         name: row.name,
-                        email: row.email,
                         vehicleType: row.vehicleType,
                       },
                     },
@@ -387,8 +365,10 @@ const Drivers: React.FC = () => {
             />
           </button>
         </div>
+        </div>
       </div>
-    </div>
+      )}
+    </>
   );
 };
 

@@ -1,11 +1,22 @@
 import React from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import DataTable from "react-data-table-component";
 import { IMAGES } from "@/contants/images";
+import { ICONS } from "@/contants/icons";
 import Button from "@/components/Button";
 import EmailIcon from "@/components/svg-component/EmailIcon";
 import PhoneIcon from "@/components/svg-component/PhoneIcon";
 import LocationIcon from "@/components/svg-component/LocationIcon";
+import UserIcon from "@/components/svg-component/UserIcon";
+import { Sheet, SheetContent, SheetOverlay } from "@/components/ui/sheet";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Loader } from "@/components";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { useForm } from "react-hook-form";
+import { yupResolver } from "@hookform/resolvers/yup";
+import * as yup from "yup";
+import toast from "react-hot-toast";
 
 type SiteRow = {
   siteName: string;
@@ -21,6 +32,145 @@ type SiteRow = {
 const UserDetails: React.FC = () => {
   const { userId } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
+
+  // Form and API related state
+  const [editUserOpen, setEditUserOpen] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+  const [dropdownsLoading, setDropdownsLoading] = React.useState(true);
+  const [roleOptions, setRoleOptions] = React.useState<Array<{ value: string; label: string }>>([]);
+  const [regionOptions, setRegionOptions] = React.useState<Array<{ value: string; label: string }>>([]);
+  const [siteOptions, setSiteOptions] = React.useState<Array<{ value: string; label: string }>>([]);
+  const [profileImage, setProfileImage] = React.useState<string>("");
+  const [profileImageFile, setProfileImageFile] = React.useState<File | null>(null);
+  const [statusConfirmOpen, setStatusConfirmOpen] = React.useState(false);
+  const [pendingStatus, setPendingStatus] = React.useState<"active" | "inactive" | null>(null);
+  const [statusLoading, setStatusLoading] = React.useState(false);
+
+  const { handle_get_all_dropdowns_req, handle_update_user_req, handle_get_presigned_url_req } = HandleApiRequest();
+
+  // Helper function to get role name from value
+  const getRoleName = (roleValue: string) => {
+    const selectedRoleObj = roleOptions.find(r => r.value === roleValue);
+    return selectedRoleObj?.label || roleValue;
+  };
+
+  // Helper functions for conditional display
+  const shouldShowRegion = (roleValue: string) => {
+    const roleName = getRoleName(roleValue);
+    return roleName === "Area Manager" || roleName === "Site Delivery";
+  };
+
+  const shouldShowSite = (roleValue: string) => {
+    const roleName = getRoleName(roleValue);
+    return roleName === "Area Manager" || roleName === "Site Manager" || roleName === "Site Delivery";
+  };
+
+  // Validation schema
+  const userSchema = React.useMemo(() => yup.object().shape({
+    name: yup.string().required("Name is required").trim(),
+    email: yup.string().email("Please enter a valid email").required("Email is required").trim(),
+    phone: yup.string().required("Phone number is required").trim(),
+    role: yup.string().required("Role is required"),
+    region: yup.string().when("role", {
+      is: (role: string) => shouldShowRegion(role),
+      then: (schema) => schema.required("Region is required"),
+      otherwise: (schema) => schema.notRequired(),
+    }),
+    site: yup.string().when("role", {
+      is: (role: string) => shouldShowSite(role),
+      then: (schema) => schema.required("Site is required"),
+      otherwise: (schema) => schema.notRequired(),
+    }),
+  }), [roleOptions]);
+
+  const form = useForm({
+    defaultValues: {
+      name: "",
+      email: "",
+      phone: "",
+      role: "",
+      region: "",
+      site: "",
+    },
+    resolver: yupResolver(userSchema),
+  });
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    reset,
+    formState: { errors },
+  } = form;
+
+  const fetchDropdowns = async () => {
+    try {
+      setDropdownsLoading(true);
+      const response = await handle_get_all_dropdowns_req({});
+
+      if (response.success) {
+        // Map roles to dropdown options
+        if (response.body.roles) {
+          setRoleOptions(response.body.roles.map((role: any) => ({
+            value: role._id || role.name,
+            label: role.name
+          })));
+        }
+
+        // Map areas to dropdown options
+        if (response.body.areas) {
+          setRegionOptions(response.body.areas.map((area: any) => ({
+            value: area._id || area.name,
+            label: area.name
+          })));
+        }
+
+        // Map sites to dropdown options
+        if (response.body.sites) {
+          setSiteOptions(response.body.sites.map((site: any) => ({
+            value: site._id || site.name,
+            label: site.name
+          })));
+        }
+      }
+    } catch (error) {
+      console.error("Error fetching dropdowns:", error);
+    } finally {
+      setDropdownsLoading(false);
+    }
+  };
+
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Check if the file is an image
+    if (!file.type.match("image.*")) {
+      console.error("Please select an image file (JPEG, PNG, etc.)");
+      return;
+    }
+
+    // Check file size (5MB limit)
+    const maxSize = 5 * 1024 * 1024;
+    if (file.size > maxSize) {
+      console.error("Image size should be less than 5MB");
+      return;
+    }
+
+    // Set the image
+    setProfileImage(URL.createObjectURL(file));
+    setProfileImageFile(file);
+  };
+
+  // Fetch dropdowns on component mount
+  React.useEffect(() => {
+    fetchDropdowns();
+
+  }, []);
 
   type UserRole =
     | "Area Manager"
@@ -49,10 +199,12 @@ const UserDetails: React.FC = () => {
     role: string;
     areas: string;
     site?: string;
+    score?: string;
+    profit?: string;
+    status?: string;
   };
 
   const stateUser = (location.state as { user?: UserRowFromList } | null)?.user;
-
   const userFromState: UserProfile | null = React.useMemo(() => {
     if (!stateUser) return null;
 
@@ -67,6 +219,7 @@ const UserDetails: React.FC = () => {
       phone: stateUser.contact,
       area,
       site: stateUser.site,
+      status: stateUser.status,
       avatar: stateUser.avatar,
     };
   }, [stateUser]);
@@ -169,6 +322,142 @@ const UserDetails: React.FC = () => {
 
   const user: UserProfile =
     userFromState ?? userDirectory[userId ?? ""] ?? fallbackUser;
+
+  const onUpdateSubmit = async (data: any) => {
+    try {
+      setLoading(true);
+      let apiData = {
+        id: user.id,
+        name: data.name,
+        email: data.email,
+        phone: data.phone,
+        role: data.role,
+        area: shouldShowRegion(data.role) ? (data.region || null) : null,
+        site: shouldShowSite(data.role, data.region) ? (data.site || null) : null,
+      };
+
+      // Upload image if a new one is selected
+      if (profileImageFile) {
+        try {
+          const filename = profileImageFile.name;
+          const filetype = profileImageFile.type;
+
+          const uploadData = {
+            fileName: filename,
+            fileType: filetype,
+          };
+
+          const res = await handle_get_presigned_url_req(uploadData);
+          if (res.success) {
+            const { url, newfileUrl } = res.body;
+            const uploadRes = await fetch(url, {
+              method: "PUT",
+              headers: {
+                "Content-Type": filetype,
+              },
+              body: profileImageFile,
+            });
+
+            if (uploadRes.ok) {
+              apiData.profile_picture = newfileUrl;
+            }
+          }
+        } catch (uploadError) {
+          console.error("Image upload error:", uploadError);
+          // Continue with user update even if image upload fails
+        }
+      }
+
+      const response = await handle_update_user_req(apiData);
+
+      if (response.success) {
+        setEditUserOpen(false);
+        reset();
+        setProfileImage("");
+        setProfileImageFile(null);
+        toast.success("User updated successfully.");
+        // Navigate back to users list
+        navigate('/admin/users');
+      } else {
+        toast.error(response.message);
+      }
+      setLoading(false);
+    } catch (error) {
+      setLoading(false);
+    }
+  };
+
+  const onStatusChange = async () => {
+    if (!pendingStatus) return;
+
+    try {
+      setStatusLoading(true);
+      const apiData = {
+        id: user.id,
+        status: pendingStatus
+      };
+
+      const response = await handle_update_user_req(apiData);
+
+      if (response.success) {
+        setStatusConfirmOpen(false);
+        setPendingStatus(null);
+        toast.success(`User ${pendingStatus === 'active' ? 'activated' : 'deactivated'} successfully.`);
+        // Navigate back to users list or refresh page
+        navigate('/admin/users');
+      } else {
+        toast.error(response.message || "Failed to update user status.");
+      }
+    } catch (error) {
+      toast.error("An error occurred while updating user status.");
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
+  // Populate form when editing user
+  React.useEffect(() => {
+    if (user && editUserOpen) {
+      setValue("name", user.name);
+      setValue("email", user.email);
+      setValue("phone", user.phone);
+
+      // Find role ID from role name
+      const userRoleValue = user.role?.name || user.role;
+      const roleOption = roleOptions.find(r => r.label === userRoleValue);
+      if (roleOption) {
+        setValue("role", roleOption.value);
+      } else {
+        // If no exact match found, clear the role to prevent wrong selection
+        setValue("role", "");
+      }
+
+      // Find region ID from area name
+      const regionOption = regionOptions.find(r => r.label === user.area);
+      if (regionOption) {
+        setValue("region", regionOption.value);
+      } else {
+        setValue("region", "");
+      }
+
+      // Find site ID from site name - check if user has a site
+      if (user.site && user.site !== 'N/A') {
+        const siteOption = siteOptions.find(s => s.label === user.site);
+        if (siteOption) {
+          setValue("site", siteOption.value);
+        } else {
+          setValue("site", "");
+        }
+      } else {
+        setValue("site", "");
+      }
+
+      // Set profile image if available
+      if (user.avatar) {
+        setProfileImage(user.avatar);
+      }
+    }
+  }, [user, editUserOpen, setValue, roleOptions, regionOptions, siteOptions]);
 
   const allSites = React.useMemo<Array<SiteRow & { area: UserArea }>>(
     () => [
@@ -277,13 +566,13 @@ const UserDetails: React.FC = () => {
     });
 
     // VP sees everything
-    if (user.role.name === "VP of Operations" || user.area === "All") {
+    if ((user.role?.name || user.role) === "VP of Operations" || user.area === "All") {
       return allSites.map(toRow);
     }
 
     // Site-level roles see their site only (if known)
     if (
-      (user.role.name === "Site Manager" || user.role.name === "Site Delivery") &&
+      ((user.role?.name || user.role) === "Site Manager" || (user.role?.name || user.role) === "Site Delivery") &&
       user.site
     ) {
       return allSites.filter((s) => s.siteName === user.site).map(toRow);
@@ -291,7 +580,7 @@ const UserDetails: React.FC = () => {
 
     // Area manager sees their area sites
     return allSites.filter((s) => s.area === user.area).map(toRow);
-  }, [allSites, user.area, user.role.name, user.site]);
+  }, [allSites, user.area, user.role, user.site]);
 
   const columns = React.useMemo(
     () => [
@@ -368,17 +657,37 @@ const UserDetails: React.FC = () => {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
-          <button
-            type="button"
-            className="h-[40px] rounded-[10px] bg-[#fff3f3] border border-[#ffd6d6] px-4 text-[14px] font-medium text-[#f04949] w-full sm:w-auto"
-          >
-            Deactivate
-          </button>
+
+          {/* Dynamic Activate/Deactivate button based on user status */}
+          {user?.status !== 'Inactive' ? (
+            <button
+              type="button"
+              className="h-[40px] rounded-[10px] bg-[#fff3f3] border border-[#ffd6d6] px-4 text-[14px] font-medium text-[#f04949] w-full sm:w-auto"
+              onClick={() => {
+                setPendingStatus('inactive');
+                setStatusConfirmOpen(true);
+              }}
+            >
+              Deactivate
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="h-[40px] rounded-[10px] bg-[#f0f9ff] border border-[#bfdbfe] px-4 text-[14px] font-medium text-[#0369a1] w-full sm:w-auto"
+              onClick={() => {
+                setPendingStatus('active');
+                setStatusConfirmOpen(true);
+              }}
+            >
+              Activate
+            </button>
+          )}
           <Button
             type="button"
             variant="primary"
             size="sm"
             className="h-[40px] rounded-[10px] shadow-none w-full sm:w-auto"
+            onClick={() => setEditUserOpen(true)}
           >
             Edit User
           </Button>
@@ -408,7 +717,7 @@ const UserDetails: React.FC = () => {
                 {user.name}
               </div>
               <div className="h-[28px] px-4 rounded-full bg-white/20 text-white text-[12px] flex items-center w-fit">
-                {user.role.name}
+                {user.role?.name || user.role}
               </div>
             </div>
 
@@ -491,6 +800,234 @@ const UserDetails: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* Edit User Sheet */}
+      <Sheet open={editUserOpen} onOpenChange={setEditUserOpen}>
+        <SheetOverlay onClick={() => setEditUserOpen(false)} />
+        <SheetContent>
+          <div className="flex flex-col h-full">
+            <div className="px-5 py-5 flex items-center justify-between">
+              <div className="text-[18px] font-bold text-[#070f1b]">
+                Edit User
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditUserOpen(false)}
+                className="w-9 h-9 rounded-full  flex items-center justify-center"
+                aria-label="Close"
+              >
+                <img src={ICONS.close} alt="Close" className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="px-5 pb-5 flex-1 overflow-y-auto">
+              <div className="text-[12px] text-[#888889] mb-4">
+                Edit user information
+              </div>
+
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-12 h-12 rounded-full bg-[#f8f8fa] border border-[#eff1f8] flex items-center justify-center overflow-hidden">
+                  {profileImage ? (
+                    <img
+                      src={profileImage}
+                      alt="Profile Preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <UserIcon fill="#888889" />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="text-[13px] text-[#0882df] underline"
+                >
+                  Upload Profile Image
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleImageChange}
+                />
+              </div>
+
+              <form onSubmit={handleSubmit(onUpdateSubmit)} className="flex flex-col gap-3">
+                {/* Name */}
+                <div>
+                  <Input
+                    {...register("name")}
+                    placeholder="Name"
+                    startIcon={<UserIcon fill="#070F1B" />}
+                    className={errors.name ? "border-red-500" : ""}
+                  />
+                  {errors.name && (
+                    <p className="text-red-500 text-sm mt-1">{errors.name.message}</p>
+                  )}
+                </div>
+
+                {/* Email */}
+                <div>
+                  <Input
+                    {...register("email")}
+                    placeholder="Email"
+                    startIcon={
+                      <img src={ICONS.email} alt="Email" className="w-5 h-5" />
+                    }
+                    className={errors.email ? "border-red-500" : ""}
+                  />
+                  {errors.email && (
+                    <p className="text-red-500 text-sm mt-1">{errors.email.message}</p>
+                  )}
+                </div>
+
+                {/* Phone */}
+                <div>
+                  <Input
+                    {...register("phone")}
+                    placeholder="Phone Number"
+                    startIcon={
+                      <img src={ICONS.phone} alt="Phone" className="w-5 h-5" />
+                    }
+                    className={errors.phone ? "border-red-500" : ""}
+                  />
+                  {errors.phone && (
+                    <p className="text-red-500 text-sm mt-1">{errors.phone.message}</p>
+                  )}
+                </div>
+
+                {/* Role (native select, styled like input) */}
+                <Select
+                  value={watch("role")}
+                  onChange={(e) => setValue("role", e.target.value)}
+                  aria-label="Role"
+                  placeholder="Select Role"
+                  startIcon={
+                    <img src={ICONS.bubble} alt="" className="w-5 h-5" />
+                  }
+                  endIcon={
+                    <img
+                      src={ICONS.chevronDownIcon}
+                      alt=""
+                      className="w-5 h-5"
+                    />
+                  }
+                  options={dropdownsLoading ? [] : roleOptions}
+                  error={errors.role?.message}
+                />
+
+                {/* Region */}
+                {shouldShowRegion(watch("role")) && (
+                  <Select
+                    value={watch("region")}
+                    onChange={(e) => setValue("region", e.target.value)}
+                    aria-label="Region"
+                    placeholder="Select Region"
+                    startIcon={
+                      <img
+                        src={ICONS.mapMarkerIcon}
+                        alt="Map Marker"
+                        className="w-5 h-5"
+                      />
+                    }
+                    endIcon={
+                      <img
+                        src={ICONS.chevronDownIcon}
+                        alt=""
+                        className="w-5 h-5"
+                      />
+                    }
+                    options={dropdownsLoading ? [] : regionOptions}
+                    error={errors.region?.message}
+                  />
+                )}
+
+                {/* Site */}
+                {shouldShowSite(watch("role")) && (
+                  <Select
+                    value={watch("site")}
+                    onChange={(e) => setValue("site", e.target.value)}
+                    aria-label="Site"
+                    placeholder="Select Site"
+                    startIcon={
+                      <img
+                        src={ICONS.siteIcon}
+                        alt="Site"
+                        className="w-5 h-5"
+                      />
+                    }
+                    endIcon={
+                      <img
+                        src={ICONS.chevronDownIcon}
+                        alt=""
+                        className="w-5 h-5"
+                      />
+                    }
+                    options={dropdownsLoading ? [] : siteOptions}
+                    error={errors.site?.message}
+                  />
+                )}
+              </form>
+            </div>
+
+            <div className="p-5 border-t border-[#eff1f8]">
+              <button
+                type="submit"
+                disabled={loading}
+                onClick={handleSubmit(onUpdateSubmit)}
+                className="w-full h-[48px] rounded-[12px] text-[14px] font-semibold text-white"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(107.07deg, rgb(8, 130, 223) 5.82%, rgb(0, 218, 174) 109.66%)",
+                }}
+              >
+                {loading ? <Loader /> : "Update User"}
+              </button>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Status Change Confirmation Modal */}
+      {statusConfirmOpen && (
+        <>
+          <div className="fixed inset-0 bg-black/50 z-[1300]" />
+          <div className="fixed inset-0 z-[1301] flex items-center justify-center p-4">
+            <div className="bg-white rounded-[18px] shadow-[0px_4px_24px_rgba(0,0,0,0.1)] max-w-[400px] w-full p-6">
+              <div className="text-[18px] font-bold text-[#070f1b] mb-2">
+                Confirm {pendingStatus === 'active' ? 'Activation' : 'Deactivation'}
+              </div>
+              <div className="text-[14px] text-[#888889] mb-6">
+                Are you sure you want to {pendingStatus === 'active' ? 'activate' : 'deactivate'} {user.name}?
+              </div>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusConfirmOpen(false);
+                    setPendingStatus(null);
+                  }}
+                  className="flex-1 h-[44px] rounded-[12px] border border-[#eff1f8] bg-white text-[14px] font-semibold text-[#070f1b] hover:bg-[#f8f8fa]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={onStatusChange}
+                  disabled={statusLoading}
+                  className={`flex-1 h-[44px] rounded-[12px] text-[14px] font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed ${pendingStatus === 'active'
+                    ? 'bg-[#0369a1] hover:bg-[#0284c7]'
+                    : 'bg-[#f04949] hover:bg-[#e03e3e]'
+                    }`}
+                >
+                  {statusLoading ? <Loader /> : (pendingStatus === 'active' ? 'Activate' : 'Deactivate')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };
