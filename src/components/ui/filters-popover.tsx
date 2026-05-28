@@ -596,16 +596,23 @@ export const RoutesFiltersPopover: React.FC<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   statusValue: StatusFilter;
-  onApplyStatus: (value: StatusFilter) => void;
-}> = ({ open, onOpenChange, statusValue, onApplyStatus }) => {
+  dateValue?: DateFilter;
+  onApply: (next: {
+    status: StatusFilter;
+    date: DateFilter;
+    customDate: string;
+  }) => void;
+}> = ({ open, onOpenChange, statusValue, dateValue = "Today", onApply }) => {
   const [draftStatus, setDraftStatus] =
     React.useState<StatusFilter>(statusValue);
-  const [draftDate, setDraftDate] = React.useState<DateFilter>("Today");
+  const [draftDate, setDraftDate] = React.useState<DateFilter>(dateValue);
   const [customDate, setCustomDate] = React.useState("");
 
   React.useEffect(() => {
-    if (open) setDraftStatus(statusValue);
-  }, [open, statusValue]);
+    if (!open) return;
+    setDraftStatus(statusValue);
+    setDraftDate(dateValue);
+  }, [open, statusValue, dateValue]);
 
   return (
     <BasePopover
@@ -664,7 +671,7 @@ export const RoutesFiltersPopover: React.FC<{
           setCustomDate("");
         }}
         onApply={() => {
-          onApplyStatus(draftStatus);
+          onApply({ status: draftStatus, date: draftDate, customDate });
           onOpenChange(false);
         }}
       />

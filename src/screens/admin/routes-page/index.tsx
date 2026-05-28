@@ -6,23 +6,15 @@ import { RoutesFiltersPopover } from "@/components/ui/filters-popover";
 import { Icon } from "@iconify/react";
 import { useNavigate } from "react-router-dom";
 import { StatsCardsGrid } from "@/components/StatsCardsGrid";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
 
 type RouteStatus = "At Risk" | "On Track" | "Delayed" | "Completed";
-type SiteName =
-  | "Philadelphia"
-  | "Miami"
-  | "Charlotte"
-  | "Raleigh"
-  | "Nashville"
-  | "Harrisburg"
-  | "Orlando"
-  | "Louisville"
-  | "Chicago"
-  | "Delaware"
-  | "Cleveland";
+type StatusFilter = "All" | RouteStatus;
+type DateFilter = "Today" | "This Week" | "This Month" | "Custom";
 
 type RouteRow = {
-  route: string;
+  driverId: string;
   driverName: string;
   driverEmail: string;
   driverAvatar: string;
@@ -42,15 +34,67 @@ const statusStyle: Record<RouteStatus, { bg: string; text: string }> = {
 };
 
 const RoutesScreen: React.FC = () => {
-  const [filter, setFilter] = React.useState<
-    "All" | "At Risk" | "Delayed" | "On Track" | "Completed"
-  >("All");
+  const [filter, setFilter] = React.useState<StatusFilter>("All");
+  const [dateFilter, setDateFilter] = React.useState<DateFilter>("Today");
+  const [customDate, setCustomDate] = React.useState<string>("");
   const [sitesOpen, setSitesOpen] = React.useState(false);
   const sitesRef = React.useRef<HTMLDivElement | null>(null);
-  const [selectedSites, setSelectedSites] = React.useState<SiteName[]>([]);
+  const [selectedSites, setSelectedSites] = React.useState<string[]>([]);
   const navigate = useNavigate();
   const [search, setSearch] = React.useState("");
   const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const [routes, setRoutes] = React.useState<RouteRow[]>([]);
+  const [serverTotals, setServerTotals] = React.useState({
+    totalRoutes: 0,
+    totalPackages: 0,
+    delivered: 0,
+  });
+  const [loading, setLoading] = React.useState(true);
+
+  const { handle_get_driver_routes_req } = HandleApiRequest();
+
+  const fetchRoutes = React.useCallback(async () => {
+    try {
+      setLoading(true);
+      const payload: any = {
+        status: filter,
+        dateFilter: {
+          type: dateFilter,
+          ...(dateFilter === "Custom" && customDate
+            ? { customFromDate: customDate, customToDate: customDate }
+            : {}),
+        },
+      };
+      const response = await handle_get_driver_routes_req(payload);
+      if (response.success) {
+        const apiRoutes = (response.body?.routes || []).map((r: any) => ({
+          driverId: r.driverId,
+          driverName: r.driverName || "Unknown",
+          driverEmail: r.driverEmail || "-",
+          driverAvatar: r.driverAvatar || IMAGES.Avatar1,
+          packagesText: r.packagesText,
+          progressPct: r.progressPct,
+          progressColor: r.progressColor,
+          deliveredPerHour: r.deliveredPerHour,
+          location: r.location,
+          status: r.status as RouteStatus,
+        }));
+        setRoutes(apiRoutes);
+        setServerTotals(response.body?.totals || { totalRoutes: 0, totalPackages: 0, delivered: 0 });
+      } else {
+        setRoutes([]);
+      }
+    } catch (err) {
+      console.error("Error fetching driver routes:", err);
+      setRoutes([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [filter, dateFilter, customDate]);
+
+  React.useEffect(() => {
+    fetchRoutes();
+  }, [fetchRoutes]);
 
   React.useEffect(() => {
     if (!sitesOpen) return;
@@ -72,86 +116,23 @@ const RoutesScreen: React.FC = () => {
     };
   }, [sitesOpen]);
 
-  const routes = React.useMemo<RouteRow[]>(
-    () => [
-      {
-        route: "RT-101",
-        driverName: "Michelle Martinez",
-        driverEmail: "michelle@gmail.com",
-        driverAvatar: IMAGES.Avatar1,
-        packagesText: "58/95 packages",
-        progressPct: 61,
-        progressColor: "#ffa600",
-        deliveredPerHour: "3/ 5 per hr",
-        location: "Philadelphia",
-        status: "At Risk",
-      },
-      {
-        route: "RT-102",
-        driverName: "Lucia Romero",
-        driverEmail: "lucia@gmail.com",
-        driverAvatar: IMAGES.Avatar2,
-        packagesText: "41/98 packages",
-        progressPct: 42,
-        progressColor: "#f04949",
-        deliveredPerHour: "22 / 20 per hr",
-        location: "Miami",
-        status: "Delayed",
-      },
-      {
-        route: "RT-103",
-        driverName: "Josh Jackson",
-        driverEmail: "Josh47@gmail.com",
-        driverAvatar: IMAGES.Avatar3,
-        packagesText: "48/110 packages",
-        progressPct: 44,
-        progressColor: "#462dba",
-        deliveredPerHour: "18 / 18 per hr",
-        location: "Raleigh",
-        status: "On Track",
-      },
-      {
-        route: "RT-104",
-        driverName: "Timothy Smith",
-        driverEmail: "tim23@gmail.com",
-        driverAvatar: IMAGES.Avatar4,
-        packagesText: "110/110 packages",
-        progressPct: 100,
-        progressColor: "#01daae",
-        deliveredPerHour: "14 / 14 per hr",
-        location: "Orlando",
-        status: "Completed",
-      },
-      {
-        route: "RT-104",
-        driverName: "John Smith",
-        driverEmail: "tim23@gmail.com",
-        driverAvatar: IMAGES.Avatar5,
-        packagesText: "110/110 packages",
-        progressPct: 100,
-        progressColor: "#01daae",
-        deliveredPerHour: "14 / 14 per hr",
-        location: "Delaware",
-        status: "Completed",
-      },
-    ],
-    []
-  );
+  const siteOptions = React.useMemo(() => {
+    return Array.from(new Set(routes.map((r) => r.location).filter(Boolean))).sort();
+  }, [routes]);
 
   const filteredRoutes = React.useMemo(() => {
     const s = search.trim().toLowerCase();
     return routes.filter((r) => {
-      const matchesFilter = filter === "All" ? true : r.status === filter;
       const matchesSites =
-        selectedSites.length === 0 ? true : selectedSites.includes(r.location as SiteName);
+        selectedSites.length === 0 ? true : selectedSites.includes(r.location);
       const matchesSearch = !s
         ? true
         : `${r.driverName} ${r.driverEmail} ${r.location}`
             .toLowerCase()
             .includes(s);
-      return matchesFilter && matchesSites && matchesSearch;
+      return matchesSites && matchesSearch;
     });
-  }, [routes, search, filter, selectedSites]);
+  }, [routes, search, selectedSites]);
 
   const siteLabel = React.useMemo(() => {
     if (selectedSites.length === 0) return "All";
@@ -159,14 +140,56 @@ const RoutesScreen: React.FC = () => {
     return `${selectedSites.length} Sites`;
   }, [selectedSites]);
 
-  const totals = React.useMemo(() => {
-    const uniqueRoutes = new Set(routes.map((r) => r.route)).size;
-    return {
-      totalRoutes: uniqueRoutes,
-      totalPackages: 413,
-      delivered: 252,
+  const totals = serverTotals;
+
+  const handleExport = () => {
+    if (!filteredRoutes.length) return;
+
+    const headers = [
+      "Driver",
+      "Email",
+      "Packages",
+      "Delivered",
+      "Progress %",
+      "Delivered per hour",
+      "Site",
+      "Status",
+    ];
+
+    const escape = (val: any) => {
+      const str = val === null || val === undefined ? "" : String(val);
+      if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+      return str;
     };
-  }, [routes]);
+
+    const rows = filteredRoutes.map((r) => {
+      const [delivered = "", total = ""] = (r.packagesText || "")
+        .replace(" packages", "")
+        .split("/");
+      return [
+        r.driverName,
+        r.driverEmail,
+        total,
+        delivered,
+        r.progressPct,
+        r.deliveredPerHour,
+        r.location,
+        r.status,
+      ].map(escape).join(",");
+    });
+
+    const csv = [headers.map(escape).join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.download = `routes-${stamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const columns = React.useMemo(
     () => [
@@ -252,7 +275,7 @@ const RoutesScreen: React.FC = () => {
         cell: (row: RouteRow) => (
           <button
             type="button"
-            onClick={() => navigate(`./details`)}
+            onClick={() => navigate(`./details/${row.driverId}`)}
             className="flex items-center gap-2 text-[14px] text-[#0882df] cursor-pointer"
           >
             <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />
@@ -263,6 +286,14 @@ const RoutesScreen: React.FC = () => {
     ],
     [navigate]
   );
+
+  if (loading) {
+    return (
+      <div className="loaderdiv">
+        <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -296,22 +327,7 @@ const RoutesScreen: React.FC = () => {
           {sitesOpen && (
             <div className="absolute right-0 mt-2 w-[240px] bg-white border border-[#eff1f8] rounded-[16px] shadow-[0px_4px_24px_rgba(0,0,0,0.08)] overflow-hidden z-30">
               <div className="p-4 sm:p-5 flex flex-col gap-5 text-[14px] sm:text-[16px] text-[#070f1b]">
-                {(
-                  [
-                    "All",
-                    "Philadelphia",
-                    "Miami",
-                    "Charlotte",
-                    "Raleigh",
-                    "Nashville",
-                    "Harrisburg",
-                    "Orlando",
-                    "Louisville",
-                    "Chicago",
-                    "Delaware",
-                    "Cleveland",
-                  ] as const
-                ).map((opt) => {
+                {(["All", ...siteOptions] as string[]).map((opt) => {
                   const isAll = opt === "All";
                   const checked = isAll
                     ? selectedSites.length === 0
@@ -421,31 +437,110 @@ const RoutesScreen: React.FC = () => {
               >
                 <img src={ICONS.filter} alt="filter" className="w-5 h-5" />
                 <span>Filters</span>
-                <span className="w-2 h-2 rounded-full bg-[#0882df]" />
+                {(filter !== "All" || dateFilter !== "Today") && (
+                  <span className="w-2 h-2 rounded-full bg-[#0882df]" />
+                )}
               </button>
 
               <RoutesFiltersPopover
                 open={filtersOpen}
                 onOpenChange={setFiltersOpen}
                 statusValue={filter}
-                onApplyStatus={(v) => setFilter(v)}
+                dateValue={dateFilter}
+                onApply={({ status, date, customDate: cd }) => {
+                  setFilter(status as StatusFilter);
+                  setDateFilter(date as DateFilter);
+                  setCustomDate(cd);
+                }}
               />
             </div>
 
-            <button className="h-[44px] w-full sm:w-auto rounded-[12px] border border-[#eff1f8] px-4 flex items-center gap-2 text-[14px] text-[#888889] bg-[#F8F8FA]">
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={!filteredRoutes.length}
+              className="h-[44px] w-full sm:w-auto rounded-[12px] border border-[#eff1f8] px-4 flex items-center gap-2 text-[14px] text-[#888889] bg-[#F8F8FA] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
               <img src={ICONS.export} alt="export" className="w-5 h-5" />
               Export
             </button>
           </div>
         </div>
 
+        {/* Active Filters Display */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 p-3 bg-[#f8f8fa] rounded-[10px] border border-[#eff1f8]">
+          <span className="text-[13px] font-medium text-[#070f1b]">Active filters:</span>
+          {filter !== "All" && (
+            <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
+              <span className="text-[12px] text-[#888889]">Status:</span>
+              <span className="text-[12px] font-medium text-[#070f1b]">{filter}</span>
+              <button
+                onClick={() => setFilter("All")}
+                className="ml-1 text-[#888889] hover:text-[#f04949]"
+              >
+                <Icon icon="mdi:close" className="text-[14px]" />
+              </button>
+            </div>
+          )}
+          <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
+            <span className="text-[12px] text-[#888889]">Date:</span>
+            <span className="text-[12px] font-medium text-[#070f1b]">
+              {dateFilter === "Custom" && customDate
+                ? new Date(customDate).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                })
+                : dateFilter}
+            </span>
+            {dateFilter !== "Today" && (
+              <button
+                onClick={() => {
+                  setDateFilter("Today");
+                  setCustomDate("");
+                }}
+                className="ml-1 text-[#888889] hover:text-[#f04949]"
+              >
+                <Icon icon="mdi:close" className="text-[14px]" />
+              </button>
+            )}
+          </div>
+          {selectedSites.length > 0 && (
+            <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
+              <span className="text-[12px] text-[#888889]">Site:</span>
+              <span className="text-[12px] font-medium text-[#070f1b]">
+                {selectedSites.length === 1 ? selectedSites[0] : `${selectedSites.length} sites`}
+              </span>
+              <button
+                onClick={() => setSelectedSites([])}
+                className="ml-1 text-[#888889] hover:text-[#f04949]"
+              >
+                <Icon icon="mdi:close" className="text-[14px]" />
+              </button>
+            </div>
+          )}
+          {(filter !== "All" || dateFilter !== "Today" || selectedSites.length > 0) && (
+            <button
+              onClick={() => {
+                setFilter("All");
+                setDateFilter("Today");
+                setCustomDate("");
+                setSelectedSites([]);
+              }}
+              className="text-[12px] text-[#f04949] hover:underline"
+            >
+              Clear all
+            </button>
+          )}
+        </div>
+
         {/* Mobile cards */}
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
-          {filteredRoutes.map((r, idx) => {
+          {filteredRoutes.map((r) => {
             const s = statusStyle[r.status];
             return (
               <div
-                key={`${r.driverEmail}-${idx}`}
+                key={r.driverId}
                 className="border border-[#eff1f8] rounded-[14px] p-4"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -492,7 +587,7 @@ const RoutesScreen: React.FC = () => {
                   <span>{r.location}</span>
                   <button
                     type="button"
-                    onClick={() => navigate(`./details`)}
+                    onClick={() => navigate(`./details/${r.driverId}`)}
                     className="flex items-center gap-2 text-[13px] text-[#0882df]"
                   >
                     <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />

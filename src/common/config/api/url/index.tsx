@@ -17,6 +17,7 @@ const GET_ALL_ORDERS = base + "admin/get-all-orders";
 const GET_ORDER_BY_ID = base + "admin/get-order-by-id";
 const GET_ALL_DRIVERS = base + "admin/get-all-drivers";
 const GET_DRIVER_BY_ID = base + "admin/get-driver-by-id";
+const GET_DRIVER_ROUTES = base + "admin/get-driver-routes";
 
 export {
   USER_LOGIN_URL,
@@ -35,5 +36,6 @@ export {
   GET_ALL_ORDERS,
   GET_ORDER_BY_ID,
   GET_ALL_DRIVERS,
-  GET_DRIVER_BY_ID
+  GET_DRIVER_BY_ID,
+  GET_DRIVER_ROUTES
 };

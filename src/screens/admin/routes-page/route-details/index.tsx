@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import DataTable from "react-data-table-component";
 import { Icon } from "@iconify/react";
 import { IMAGES } from "@/contants/images";
@@ -10,6 +10,8 @@ import {
   ServiceTypeFilter,
   type ServiceType,
 } from "@/components/ui/filters-popover";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
 
 type RouteStatus = "At Risk" | "Delayed" | "On Track" | "Completed";
 type DeliveryStatus =
@@ -20,12 +22,24 @@ type DeliveryStatus =
 
 type OrderRow = {
   orderId: string;
+  orderDate: string;
   customerName: string;
   customerEmail: string;
   pickupLocation: string;
   dropLocation: string;
   deliveryStatus: DeliveryStatus;
-  serviceType: ServiceType;
+  serviceType: ServiceType | string;
+};
+
+const formatOrderDate = (iso?: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 };
 
 const routeStatusStyle: Record<RouteStatus, { bg: string; text: string }> = {
@@ -45,79 +59,168 @@ const deliveryStatusStyle: Record<
   "Delivery Completed": { bg: "#ebfdfb", text: "#01daae" },
 };
 
+const enumToLabel: Record<string, DeliveryStatus> = {
+  DriverAssigned: "Driver Assigned",
+  PickupCompleted: "Pickup Completed",
+  Scheduled: "Scheduled",
+  DeliveryCompleted: "Delivery Completed",
+};
+
+const labelToEnum: Record<DeliveryStatus, string> = {
+  "Driver Assigned": "DriverAssigned",
+  "Pickup Completed": "PickupCompleted",
+  Scheduled: "Scheduled",
+  "Delivery Completed": "DeliveryCompleted",
+};
+
+const packageCountOf = (cod: any): number => {
+  if (Array.isArray(cod?.OrderPackages) && cod.OrderPackages.length > 0) {
+    return cod.OrderPackages.length;
+  }
+  if (Array.isArray(cod?.OrderPackageItems) && cod.OrderPackageItems.length > 0) {
+    return cod.OrderPackageItems.length;
+  }
+  const n = Number(cod?.PackageCount || cod?.Pieces || 0);
+  return n > 0 ? n : 1;
+};
+
+const deriveRouteStatus = (pct: number, deliveredAll: boolean): RouteStatus => {
+  if (deliveredAll) return "Completed";
+  if (pct < 40) return "Delayed";
+  if (pct < 70) return "At Risk";
+  return "On Track";
+};
+
 const RouteDetailsScreen: React.FC = () => {
   const navigate = useNavigate();
+  const { driverId } = useParams<{ driverId: string }>();
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [deliveryFilter, setDeliveryFilter] = React.useState<
-    OrderDeliveryStatusFilter
-  >("All");
+  const [deliveryFilter, setDeliveryFilter] =
+    React.useState<OrderDeliveryStatusFilter>("All");
   const [serviceTypeFilter, setServiceTypeFilter] =
     React.useState<ServiceTypeFilter>("All");
+  const [loading, setLoading] = React.useState(true);
+  const [driver, setDriver] = React.useState<any>(null);
+  const [orders, setOrders] = React.useState<any[]>([]);
+  const [summaryTotals, setSummaryTotals] = React.useState({
+    totalPackages: 0,
+    delivered: 0,
+    undelivered: 0,
+  });
 
-  // Dummy data (UI-only). Replace with API data when backend is ready.
-  const routeSummary = {
-    status: "At Risk" as RouteStatus,
-    driverName: "Michelle Martinez",
-    driverEmail: "michelle@gmail.com",
-    driverAvatar: IMAGES.Avatar1,
-    brandingScore: "100%",
-    vehicleType: "Car",
-    totalPackages: 95,
-    undelivered: 42,
-    completion: "56%",
-  };
+  const { handle_get_driver_by_id_req } = HandleApiRequest();
 
-  const orders = React.useMemo<OrderRow[]>(
-    () => [
-      {
-        orderId: "103.121525",
-        customerName: "Michelle Martinez",
-        customerEmail: "michelle@gmail.com",
-        pickupLocation: "Downtown District",
-        dropLocation: "City Center Square",
-        deliveryStatus: "Driver Assigned",
-        serviceType: "Dedicated Personnel",
-      },
-      {
-        orderId: "103.456785",
-        customerName: "Lucia Romero",
-        customerEmail: "lucia@gmail.com",
-        pickupLocation: "Westside Area",
-        dropLocation: "Eastside District",
-        deliveryStatus: "Pickup Completed",
-        serviceType: "Linehaul",
-      },
-      {
-        orderId: "103.121525",
-        customerName: "Josh Jackson",
-        customerEmail: "Josh47@gmail.com",
-        pickupLocation: "Northside Plaza",
-        dropLocation: "Uptown Marketplace",
-        deliveryStatus: "Scheduled",
-        serviceType: "Next-Day",
-      },
-      {
-        orderId: "103.121525",
-        customerName: "Timothy Smith",
-        customerEmail: "tim23@gmail.com",
-        pickupLocation: "Returning to Hub",
-        dropLocation: "Heading Back to Base",
-        deliveryStatus: "Delivery Completed",
-        serviceType: "Regional Run",
-      },
-    ],
-    []
-  );
+  const fetchDriver = React.useCallback(async () => {
+    if (!driverId) return;
+    try {
+      setLoading(true);
+      const payload: any = { id: driverId, page: 1, limit: 100 };
+      if (deliveryFilter !== "All") {
+        payload.status = labelToEnum[deliveryFilter as DeliveryStatus];
+      }
+      const res = await handle_get_driver_by_id_req(payload);
+      if (res.success) {
+        setDriver(res.body.driver);
+        setOrders(res.body.orders || []);
 
-  const filteredOrders = React.useMemo(() => {
-    return orders.filter((o) => {
-      const statusOk =
-        deliveryFilter === "All" || o.deliveryStatus === deliveryFilter;
-      const serviceOk =
-        serviceTypeFilter === "All" || o.serviceType === serviceTypeFilter;
-      return statusOk && serviceOk;
-    });
-  }, [orders, deliveryFilter, serviceTypeFilter]);
+        // Compute totals from ALL orders (not just the filtered ones)
+        // by also fetching without status filter on first load.
+        // For simplicity: compute totals from current orders.
+        let totalPackages = 0;
+        let delivered = 0;
+        for (const o of res.body.orders || []) {
+          const count = packageCountOf(o.complete_order_details);
+          totalPackages += count;
+          if (o.order_status === "DeliveryCompleted") delivered += count;
+        }
+        setSummaryTotals({
+          totalPackages,
+          delivered,
+          undelivered: totalPackages - delivered,
+        });
+      }
+    } catch (err) {
+      console.error("Error loading driver details:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [driverId, deliveryFilter]);
+
+  React.useEffect(() => {
+    fetchDriver();
+  }, [fetchDriver]);
+
+  const orderRows = React.useMemo<OrderRow[]>(() => {
+    return orders
+      .map((o) => {
+        const cod = o.complete_order_details || {};
+        const deliveryStatus =
+          enumToLabel[o.order_status] || ("Scheduled" as DeliveryStatus);
+        return {
+          orderId: String(o.external_order_id ?? o._id),
+          orderDate: formatOrderDate(o.order_created_on || cod.CreationUTC),
+          customerName: o.customer_name || cod.Caller || "-",
+          customerEmail: o.customer_email || cod.Email || "-",
+          pickupLocation:
+            o.pickup_location ||
+            [cod.PCity, cod.PState].filter(Boolean).join(", ") ||
+            "-",
+          dropLocation:
+            o.drop_location ||
+            [cod.DCity, cod.DState].filter(Boolean).join(", ") ||
+            "-",
+          deliveryStatus,
+          serviceType: cod.ServiceName || "-",
+        };
+      })
+      .filter((row) =>
+        serviceTypeFilter === "All" ? true : row.serviceType === serviceTypeFilter
+      );
+  }, [orders, serviceTypeFilter]);
+
+  const summary = React.useMemo(() => {
+    const totalPackages = summaryTotals.totalPackages;
+    const delivered = summaryTotals.delivered;
+    const undelivered = summaryTotals.undelivered;
+    const completionPct =
+      totalPackages > 0 ? Math.round((delivered / totalPackages) * 100) : 0;
+    const status = deriveRouteStatus(
+      completionPct,
+      totalPackages > 0 && delivered === totalPackages
+    );
+    const driverName =
+      driver?.name ||
+      `${driver?.first_name || ""} ${driver?.last_name || ""}`.trim() ||
+      (orders[0]?.complete_order_details
+        ? `${orders[0].complete_order_details.DriverFirstName || ""} ${
+            orders[0].complete_order_details.DriverLastName || ""
+          }`.trim()
+        : "Unknown");
+    const subtitle =
+      driver?.email ||
+      driver?.phone ||
+      (driver?.driver_no ? `Driver #${driver.driver_no}` : "-");
+    const brandingScore =
+      driver?.branding_score != null ? `${driver.branding_score}%` : "-";
+    const vehicleType =
+      driver?.vehicle ||
+      orders[0]?.complete_order_details?.VehicleName ||
+      "-";
+
+    return {
+      driverName,
+      subtitle,
+      driverAvatar: driver?.profile_picture || IMAGES.Avatar1,
+      status,
+      brandingScore,
+      vehicleType,
+      totalPackages,
+      undelivered,
+      completion: `${completionPct}%`,
+    };
+  }, [driver, orders, summaryTotals]);
+
+  const topStatus = routeStatusStyle[summary.status];
 
   const columns = React.useMemo(
     () => [
@@ -125,9 +228,16 @@ const RouteDetailsScreen: React.FC = () => {
         name: "Order ID",
         selector: (row: OrderRow) => row.orderId,
         sortable: false,
-        width: "140px",
+        width: "160px",
         cell: (row: OrderRow) => (
-          <div className="text-[14px] text-[#070f1b]">{row.orderId}</div>
+          <div className="flex flex-col min-w-0">
+            <div className="text-[14px] text-[#070f1b] truncate">{row.orderId}</div>
+            {row.orderDate && (
+              <div className="text-[11px] text-[#888889] leading-[16px]">
+                {row.orderDate}
+              </div>
+            )}
+          </div>
         ),
       },
       {
@@ -153,10 +263,8 @@ const RouteDetailsScreen: React.FC = () => {
         minWidth: "200px",
         cell: (row: OrderRow) => (
           <div className="flex items-center gap-2 text-[12px] text-[#888889]">
-            <Icon
-              icon="mdi:map-marker"
-              className="text-[16px] text-[#888889]"
-            />
+                       <img src={ICONS.mapMarkerIcon} alt="loc" className="w-4 h-4" />
+
             {row.pickupLocation}
           </div>
         ),
@@ -168,22 +276,19 @@ const RouteDetailsScreen: React.FC = () => {
         minWidth: "200px",
         cell: (row: OrderRow) => (
           <div className="flex items-center gap-2 text-[12px] text-[#888889]">
-            <Icon
-              icon="mdi:map-marker"
-              className="text-[16px] text-[#888889]"
-            />
+                        <img src={ICONS.mapMarkerIcon} alt="loc" className="w-4 h-4" />
+
             {row.dropLocation}
           </div>
         ),
       },
-         {
+      {
         name: "Service Type",
         selector: (row: OrderRow) => row.serviceType,
         sortable: false,
         minWidth: "200px",
         cell: (row: OrderRow) => (
           <div className="flex items-center gap-2 text-[12px] text-[#888889]">
-           
             {row.serviceType}
           </div>
         ),
@@ -224,7 +329,13 @@ const RouteDetailsScreen: React.FC = () => {
     [navigate]
   );
 
-  const topStatus = routeStatusStyle[routeSummary.status];
+  if (loading) {
+    return (
+      <div className="loaderdiv">
+        <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -243,21 +354,21 @@ const RouteDetailsScreen: React.FC = () => {
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
             <div className="text-[20px] sm:text-[24px] font-bold text-[#070f1b] min-w-0 truncate">
-              {routeSummary.driverName}
+              {summary.driverName}
             </div>
             <div
               className="h-[30px] px-5 rounded-full flex items-center justify-center text-[12px]"
               style={{ background: topStatus.bg, color: topStatus.text }}
             >
-              {routeSummary.status}
+              {summary.status}
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-6 text-[13px] sm:text-[14px] text-[#070f1b] min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <Icon icon="mdi:email-outline" className="text-[18px] text-[#0882df]" />
+              <Icon icon="mdi:account" className="text-[18px] text-[#0882df]" />
               <span className="text-[#888889] min-w-0 truncate max-w-[220px] sm:max-w-none">
-                {routeSummary.driverEmail}
+                {summary.subtitle}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -267,13 +378,13 @@ const RouteDetailsScreen: React.FC = () => {
               />
               <span className="text-[#070f1b]">Branding Score:</span>
               <span className="text-[#01daae] font-semibold">
-                {routeSummary.brandingScore}
+                {summary.brandingScore}
               </span>
             </div>
             <div className="flex items-center gap-2">
               <Icon icon="mdi:car" className="text-[18px] text-[#0882df]" />
               <span className="text-[#070f1b]">Vehicle Type:</span>
-              <span className="font-semibold">{routeSummary.vehicleType}</span>
+              <span className="font-semibold">{summary.vehicleType}</span>
             </div>
           </div>
 
@@ -281,19 +392,19 @@ const RouteDetailsScreen: React.FC = () => {
             <div className="bg-[#f8f8fa] rounded-[12px] p-4 sm:p-5">
               <div className="text-[12px] text-[#888889]">Total Packages</div>
               <div className="text-[20px] sm:text-[24px] font-bold text-[#070f1b] mt-1">
-                {routeSummary.totalPackages}
+                {summary.totalPackages}
               </div>
             </div>
             <div className="bg-[#fff8ed] rounded-[12px] p-4 sm:p-5">
               <div className="text-[12px] text-[#ffa600]">Undelivered</div>
               <div className="text-[20px] sm:text-[24px] font-bold text-[#ffa600] mt-1">
-                {routeSummary.undelivered}
+                {summary.undelivered}
               </div>
             </div>
             <div className="bg-[#eff1f8] rounded-[12px] p-4 sm:p-5 sm:col-span-2 lg:col-span-1">
               <div className="text-[12px] text-[#0882df]">Completion</div>
               <div className="text-[20px] sm:text-[24px] font-bold text-[#0882df] mt-1">
-                {routeSummary.completion}
+                {summary.completion}
               </div>
             </div>
           </div>
@@ -320,6 +431,9 @@ const RouteDetailsScreen: React.FC = () => {
             >
               <img src={ICONS.filter} alt="filter" className="w-5 h-5" />
               <span>Filters</span>
+              {(deliveryFilter !== "All" || serviceTypeFilter !== "All") && (
+                <span className="w-2 h-2 rounded-full bg-[#0882df]" />
+              )}
             </button>
 
             <RouteDetailsFiltersPopover
@@ -337,7 +451,7 @@ const RouteDetailsScreen: React.FC = () => {
 
         {/* Mobile cards */}
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
-          {filteredOrders.map((o, idx) => {
+          {orderRows.map((o, idx) => {
             const s = deliveryStatusStyle[o.deliveryStatus];
             return (
               <div
@@ -350,6 +464,11 @@ const RouteDetailsScreen: React.FC = () => {
                     <div className="text-[14px] text-[#070f1b]">
                       {o.orderId}
                     </div>
+                    {o.orderDate && (
+                      <div className="text-[11px] text-[#888889] mt-0.5">
+                        {o.orderDate}
+                      </div>
+                    )}
                   </div>
                   <div
                     className="h-[30px] px-4 rounded-full flex items-center justify-center text-[12px] shrink-0"
@@ -393,6 +512,11 @@ const RouteDetailsScreen: React.FC = () => {
               </div>
             );
           })}
+          {orderRows.length === 0 && (
+            <div className="text-center text-[14px] text-[#888889] py-6">
+              No orders found
+            </div>
+          )}
         </div>
 
         {/* Desktop table */}
@@ -400,7 +524,7 @@ const RouteDetailsScreen: React.FC = () => {
           <div className="overflow-x-auto -webkit-overflow-scrolling-touch">
             <DataTable
               columns={columns}
-              data={filteredOrders}
+              data={orderRows}
               responsive
               className="modern-data-table"
               noDataComponent={

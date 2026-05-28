@@ -276,7 +276,7 @@ const NewOrder: React.FC = () => {
           <button
             type="button"
             className="flex items-center gap-2 text-[14px] text-[#0882df]"
-            onClick={() => navigate(`/routes/RT-101/orders/${row.id}`)}
+            onClick={() => navigate(`/admin/orders/${row.id}`)}
           >
             <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />
             View Details
@@ -511,7 +511,7 @@ const NewOrder: React.FC = () => {
                     <button
                       type="button"
                       className="mt-4 flex items-center gap-2 text-[14px] text-[#0882df]"
-                      onClick={() => navigate(`/routes/RT-101/orders/${o.id}`)}
+                      onClick={() => navigate(`/admin/orders/${o.id}`)}
                     >
                       <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />
                       View Details

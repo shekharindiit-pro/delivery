@@ -351,7 +351,7 @@ const DriverDetails: React.FC = () => {
         cell: (row: DriverOrderRow) => (
           <button
             className="flex items-center gap-2 text-[14px] text-[#0882df]"
-            onClick={() => navigate(`/routes/RT-101/orders/${row.id}`)}
+            onClick={() => navigate(`/admin/routes/details/${driverId}/orders/${row.id}`)}
           >
             <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />
             View Details
@@ -440,9 +440,7 @@ const DriverDetails: React.FC = () => {
         <div className="flex flex-col gap-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
-              <div className="text-[18px] font-bold text-[#070f1b]">
-                Orders List - RT-101
-              </div>
+
               <div className="text-[12px] text-[#888889]">
                 Manage all order here
               </div>
@@ -560,7 +558,7 @@ const DriverDetails: React.FC = () => {
 
                     <button
                       className="mt-4 flex items-center gap-2 text-[14px] text-[#0882df]"
-                      onClick={() => navigate(`/routes/RT-101/orders/${o.id}`)}
+                      onClick={() => navigate(`/admin/routes/details/${driverId}/orders/${o.id}`)}
                     >
                       <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />
                       View Details

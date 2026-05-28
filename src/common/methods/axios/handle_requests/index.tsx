@@ -17,7 +17,8 @@ import {
   GET_ALL_ORDERS,
   GET_ORDER_BY_ID,
   GET_ALL_DRIVERS,
-  GET_DRIVER_BY_ID
+  GET_DRIVER_BY_ID,
+  GET_DRIVER_ROUTES
 } from "@common/config/api/url";
 
 const HandleApiRequest = () => {
@@ -106,6 +107,11 @@ const HandleApiRequest = () => {
     return res.data;
   };
 
+  const handle_get_driver_routes_req = async (data) => {
+    const res = await userAxios.post(GET_DRIVER_ROUTES, data);
+    return res.data;
+  };
+
   return {
     handle_user_login_req,
     handle_user_forgot_password_req,
@@ -123,7 +129,8 @@ const HandleApiRequest = () => {
     handle_get_all_orders_req,
     handle_get_order_by_id_req,
     handle_get_all_drivers_req,
-    handle_get_driver_by_id_req
+    handle_get_driver_by_id_req,
+    handle_get_driver_routes_req
   };
 };
 
