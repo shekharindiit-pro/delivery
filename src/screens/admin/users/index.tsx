@@ -32,6 +32,7 @@ type UserRow = {
   role: string;
   areas: string;
   site: string;
+  siteIds: string[];
   score: string;
   profit: string;
   status: UserStatus;
@@ -40,6 +41,118 @@ type UserRow = {
 const statusStyle: Record<UserStatus, { bg: string; text: string }> = {
   Active: { bg: "#ebfdfb", text: "#01daae" },
   Inactive: { bg: "#fff8ed", text: "#ffa600" },
+};
+
+type MultiSelectProps = {
+  options: Array<{ value: string; label: string }>;
+  value: string[];
+  onChange: (next: string[]) => void;
+  placeholder?: string;
+  startIcon?: React.ReactNode;
+  endIcon?: React.ReactNode;
+  error?: string;
+  disabled?: boolean;
+};
+
+const MultiSelect: React.FC<MultiSelectProps> = ({
+  options,
+  value,
+  onChange,
+  placeholder = "Select",
+  startIcon,
+  endIcon,
+  error,
+  disabled,
+}) => {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const onClickOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, []);
+
+  const allSelected = options.length > 0 && value.length === options.length;
+  const selectedLabels = options
+    .filter((o) => value.includes(o.value))
+    .map((o) => o.label);
+  const displayText =
+    selectedLabels.length === 0
+      ? placeholder
+      : allSelected
+        ? "All sites selected"
+        : selectedLabels.join(", ");
+
+  const toggle = (val: string) => {
+    if (value.includes(val)) onChange(value.filter((v) => v !== val));
+    else onChange([...value, val]);
+  };
+
+  const toggleAll = () => {
+    if (allSelected) onChange([]);
+    else onChange(options.map((o) => o.value));
+  };
+
+  return (
+    <div className="relative" ref={ref}>
+      {startIcon && (
+        <div className={`absolute left-4 pointer-events-none z-10 ${error ? "top-[17px]" : "top-[18px]"}`}>
+          {startIcon}
+        </div>
+      )}
+      {endIcon && (
+        <div className={`absolute right-4 pointer-events-none z-10 ${error ? "top-[17px]" : "top-[18px]"}`}>
+          {endIcon}
+        </div>
+      )}
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+        className={[
+          "w-full h-[52px] rounded-[16px] border bg-white text-left text-[13px] outline-none transition-colors",
+          error ? "border-red-500" : "border-[#eff1f8]",
+          startIcon ? "pl-11" : "pl-4",
+          endIcon ? "pr-11" : "pr-4",
+          selectedLabels.length === 0 ? "text-[#888889]" : "text-[#070f1b]",
+          "truncate",
+        ].join(" ")}
+      >
+        <span className="block truncate">{displayText}</span>
+      </button>
+      {open && (
+        <div className="absolute z-20 mt-1 w-full max-h-[240px] overflow-auto rounded-[12px] border border-[#eff1f8] bg-white shadow-lg">
+          {options.length === 0 ? (
+            <div className="px-4 py-3 text-[13px] text-[#888889]">No options</div>
+          ) : (
+            <>
+              <label className="flex items-center gap-2 px-4 py-2 cursor-pointer hover:bg-[#f8f8fa] border-b border-[#eff1f8]">
+                <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+                <span className="text-[13px] text-[#070f1b] font-medium">Select All</span>
+              </label>
+              {options.map((o) => (
+                <label
+                  key={o.value}
+                  className="flex items-center gap-2 px-4 py-2 cursor-pointer hover:bg-[#f8f8fa]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={value.includes(o.value)}
+                    onChange={() => toggle(o.value)}
+                  />
+                  <span className="text-[13px] text-[#070f1b]">{o.label}</span>
+                </label>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+      {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+    </div>
+  );
 };
 
 const Users: React.FC = () => {
@@ -68,7 +181,7 @@ const Users: React.FC = () => {
   const [dropdownsLoading, setDropdownsLoading] = React.useState(true);
   const [roleOptions, setRoleOptions] = React.useState<Array<{ value: string; label: string }>>([]);
   const [regionOptions, setRegionOptions] = React.useState<Array<{ value: string; label: string }>>([]);
-  const [siteOptions, setSiteOptions] = React.useState<Array<{ value: string; label: string }>>([]);
+  const [siteOptions, setSiteOptions] = React.useState<Array<{ value: string; label: string; area: string }>>([]);
   const [profileImage, setProfileImage] = React.useState<string>("");
   const [profileImageFile, setProfileImageFile] = React.useState<File | null>(null);
   const [usersData, setUsersData] = React.useState<UserRow[]>([]);
@@ -83,17 +196,25 @@ const Users: React.FC = () => {
 
   // Transform API user data to UserRow format
   const transformUserData = (apiUser: any): UserRow => {
+    const siteArr = Array.isArray(apiUser.site)
+      ? apiUser.site
+      : apiUser.site
+        ? [apiUser.site]
+        : [];
+    const siteNames = siteArr.map((s: any) => s?.name).filter(Boolean);
+    const siteIds = siteArr.map((s: any) => s?._id || s).filter(Boolean);
     return {
       id: apiUser._id,
       name: apiUser.name,
       email: apiUser.email,
-      avatar: apiUser.profile_picture || IMAGES.Avatar1, // fallback to default avatar
+      avatar: apiUser.profile_picture || IMAGES.Avatar1,
       contact: apiUser.phone,
       role: apiUser.role?.name || 'N/A',
       areas: apiUser.area?.name || 'All',
-      site: apiUser.site?.name || 'N/A', // Map site data if available
-      score: 'N/A', // No score data in provided structure
-      profit: 'N/A', // No profit data in provided structure
+      site: siteNames.length ? siteNames.join(", ") : 'N/A',
+      siteIds,
+      score: 'N/A',
+      profit: 'N/A',
       status: apiUser.status === 'active' ? 'Active' : 'Inactive' as UserStatus
     };
   };
@@ -104,23 +225,22 @@ const Users: React.FC = () => {
     return selectedRoleObj?.label || roleValue;
   };
 
+  const isAreaManager = (roleValue: string) => getRoleName(roleValue) === "Area Manager";
+
   // Helper functions for conditional display
   const shouldShowRegion = (roleValue: string) => {
     const roleName = getRoleName(roleValue);
-    return roleName === "Area Manager" || roleName === "Site Delivery";
+    return roleName === "Area Manager" || roleName === "Site Manager" /* || roleName === "Site Delivery" */;
   };
 
   const shouldShowSite = (roleValue: string, regionValue?: string) => {
     const roleName = getRoleName(roleValue);
-    const showBasedOnRole = roleName === "Area Manager" || roleName === "Site Manager" || roleName === "Site Delivery";
+    const showBasedOnRole = roleName === "Area Manager" || roleName === "Site Manager" /* || roleName === "Site Delivery" */;
 
-    // If role qualifies, check if region is not "All"
-    if (showBasedOnRole && regionValue) {
-      const selectedRegion = regionOptions.find(r => r.value === regionValue);
-      return selectedRegion?.label !== "All";
-    }
-
-    return showBasedOnRole && !regionValue; // Show if no region selected yet
+    if (!showBasedOnRole) return false;
+    if (!regionValue) return false;
+    const selectedRegion = regionOptions.find(r => r.value === regionValue);
+    return selectedRegion?.label !== "All";
   };
 
   // Validation schema - recreate when roleOptions change
@@ -134,9 +254,9 @@ const Users: React.FC = () => {
       then: (schema) => schema.required("Region is required"),
       otherwise: (schema) => schema.notRequired(),
     }),
-    site: yup.string().when(["role", "region"], {
+    site: yup.array().of(yup.string()).when(["role", "region"], {
       is: (role: string, region: string) => shouldShowSite(role, region),
-      then: (schema) => schema.required("Site is required"),
+      then: (schema) => schema.min(1, "Select at least one site").required("Site is required"),
       otherwise: (schema) => schema.notRequired(),
     }),
   }), [roleOptions]);
@@ -148,7 +268,7 @@ const Users: React.FC = () => {
       phone: "",
       role: "",
       region: "",
-      site: "",
+      site: [] as string[],
     },
     resolver: yupResolver(userSchema),
   });
@@ -161,6 +281,14 @@ const Users: React.FC = () => {
     reset,
     formState: { errors },
   } = form;
+
+  const watchedRegion = watch("region");
+  const filteredSiteOptions = React.useMemo(() => {
+    if (!watchedRegion) return [];
+    return siteOptions
+      .filter(s => s.area === watchedRegion)
+      .map(({ value, label }) => ({ value, label }));
+  }, [siteOptions, watchedRegion]);
   const fetchDropdowns = async () => {
     try {
       setDropdownsLoading(true);
@@ -176,10 +304,14 @@ const Users: React.FC = () => {
 
         // Map roles to dropdown options
         if (response.body.roles) {
-          setRoleOptions(response.body.roles.map((role: any) => ({
-            value: role._id || role.name,
-            label: role.name
-          })));
+          setRoleOptions(
+            response.body.roles
+              .filter((role: any) => role.name !== "Site Delivery")
+              .map((role: any) => ({
+                value: role._id || role.name,
+                label: role.name
+              }))
+          );
         }
 
         // Map areas to dropdown options
@@ -194,7 +326,8 @@ const Users: React.FC = () => {
         if (response.body.sites) {
           setSiteOptions(response.body.sites.map((site: any) => ({
             value: site._id || site.name,
-            label: site.name
+            label: site.name,
+            area: site.area?._id || site.area || ''
           })));
         }
       }
@@ -233,17 +366,7 @@ const Users: React.FC = () => {
         setValue("region", "");
       }
 
-      // Find site ID from site name - check if user has a site
-      if (editingUser.site && editingUser.site !== 'N/A') {
-        const siteOption = siteOptions.find(s => s.label === editingUser.site);
-        if (siteOption) {
-          setValue("site", siteOption.value);
-        } else {
-          setValue("site", "");
-        }
-      } else {
-        setValue("site", "");
-      }
+      setValue("site", editingUser.siteIds || []);
 
       // Set profile image if available
       if (editingUser.avatar) {
@@ -300,7 +423,7 @@ const Users: React.FC = () => {
         phone: data.phone,
         role: data.role,
         area: shouldShowRegion(data.role) ? (data.region || null) : null,
-        site: shouldShowSite(data.role, data.region) ? (data.site || null) : null,
+        site: shouldShowSite(data.role, data.region) ? (Array.isArray(data.site) ? data.site : []) : [],
       };
 
       // Upload image if a new one is selected
@@ -366,7 +489,7 @@ const Users: React.FC = () => {
         phone: data.phone,
         role: data.role,
         area: shouldShowRegion(data.role) ? (data.region || null) : null,
-        site: shouldShowSite(data.role, data.region) ? (data.site || null) : null,
+        site: shouldShowSite(data.role, data.region) ? (Array.isArray(data.site) ? data.site : []) : [],
       };
 
       // Upload image if a new one is selected
@@ -802,7 +925,11 @@ const Users: React.FC = () => {
                       {/* Role (native select, styled like input) */}
                       <Select
                         value={watch("role")}
-                        onChange={(e) => setValue("role", e.target.value)}
+                        onChange={(e) => {
+                          setValue("role", e.target.value);
+                          setValue("region", "");
+                          setValue("site", []);
+                        }}
                         aria-label="Role"
                         placeholder="Select Role"
                         startIcon={
@@ -824,7 +951,10 @@ const Users: React.FC = () => {
                       {shouldShowRegion(watch("role")) && (
                         <Select
                           value={watch("region")}
-                          onChange={(e) => setValue("region", e.target.value)}
+                          onChange={(e) => {
+                            setValue("region", e.target.value);
+                            setValue("site", []);
+                          }}
                           aria-label="Region"
                           placeholder="Select Region"
                           startIcon={
@@ -848,28 +978,36 @@ const Users: React.FC = () => {
 
                       {/* Site */}
                       {shouldShowSite(watch("role"), watch("region")) && (
-                        <Select
-                          value={watch("site")}
-                          onChange={(e) => setValue("site", e.target.value)}
-                          aria-label="Site"
-                          placeholder="Select Site"
-                          startIcon={
-                            <img
-                              src={ICONS.siteIcon}
-                              alt="Site"
-                              className="w-5 h-5"
-                            />
-                          }
-                          endIcon={
-                            <img
-                              src={ICONS.chevronDownIcon}
-                              alt=""
-                              className="w-5 h-5"
-                            />
-                          }
-                          options={dropdownsLoading ? [] : siteOptions}
-                          error={errors.site?.message}
-                        />
+                        isAreaManager(watch("role")) ? (
+                          <MultiSelect
+                            value={(watch("site") as string[]) || []}
+                            onChange={(next) => setValue("site", next as any, { shouldValidate: true })}
+                            placeholder="Select Sites"
+                            startIcon={
+                              <img src={ICONS.siteIcon} alt="Site" className="w-5 h-5" />
+                            }
+                            endIcon={
+                              <img src={ICONS.chevronDownIcon} alt="" className="w-5 h-5" />
+                            }
+                            options={dropdownsLoading ? [] : filteredSiteOptions}
+                            error={(errors.site as any)?.message}
+                          />
+                        ) : (
+                          <Select
+                            value={((watch("site") as string[]) || [])[0] || ""}
+                            onChange={(e) => setValue("site", e.target.value ? [e.target.value] : [], { shouldValidate: true })}
+                            aria-label="Site"
+                            placeholder="Select Site"
+                            startIcon={
+                              <img src={ICONS.siteIcon} alt="Site" className="w-5 h-5" />
+                            }
+                            endIcon={
+                              <img src={ICONS.chevronDownIcon} alt="" className="w-5 h-5" />
+                            }
+                            options={dropdownsLoading ? [] : filteredSiteOptions}
+                            error={(errors.site as any)?.message}
+                          />
+                        )
                       )}
                     </form>
                   </div>
@@ -991,7 +1129,11 @@ const Users: React.FC = () => {
                       {/* Role (native select, styled like input) */}
                       <Select
                         value={watch("role")}
-                        onChange={(e) => setValue("role", e.target.value)}
+                        onChange={(e) => {
+                          setValue("role", e.target.value);
+                          setValue("region", "");
+                          setValue("site", []);
+                        }}
                         aria-label="Role"
                         placeholder="Select Role"
                         startIcon={
@@ -1012,7 +1154,10 @@ const Users: React.FC = () => {
                       {shouldShowRegion(watch("role")) && (
                         <Select
                           value={watch("region")}
-                          onChange={(e) => setValue("region", e.target.value)}
+                          onChange={(e) => {
+                            setValue("region", e.target.value);
+                            setValue("site", []);
+                          }}
                           aria-label="Region"
                           placeholder="Select Region"
                           startIcon={
@@ -1036,28 +1181,36 @@ const Users: React.FC = () => {
 
                       {/* Site */}
                       {shouldShowSite(watch("role"), watch("region")) && (
-                        <Select
-                          value={watch("site")}
-                          onChange={(e) => setValue("site", e.target.value)}
-                          aria-label="Site"
-                          placeholder="Select Site"
-                          startIcon={
-                            <img
-                              src={ICONS.siteIcon}
-                              alt="Site"
-                              className="w-5 h-5"
-                            />
-                          }
-                          endIcon={
-                            <img
-                              src={ICONS.chevronDownIcon}
-                              alt=""
-                              className="w-5 h-5"
-                            />
-                          }
-                          options={dropdownsLoading ? [] : siteOptions}
-                          error={errors.site?.message}
-                        />
+                        isAreaManager(watch("role")) ? (
+                          <MultiSelect
+                            value={(watch("site") as string[]) || []}
+                            onChange={(next) => setValue("site", next as any, { shouldValidate: true })}
+                            placeholder="Select Sites"
+                            startIcon={
+                              <img src={ICONS.siteIcon} alt="Site" className="w-5 h-5" />
+                            }
+                            endIcon={
+                              <img src={ICONS.chevronDownIcon} alt="" className="w-5 h-5" />
+                            }
+                            options={dropdownsLoading ? [] : filteredSiteOptions}
+                            error={(errors.site as any)?.message}
+                          />
+                        ) : (
+                          <Select
+                            value={((watch("site") as string[]) || [])[0] || ""}
+                            onChange={(e) => setValue("site", e.target.value ? [e.target.value] : [], { shouldValidate: true })}
+                            aria-label="Site"
+                            placeholder="Select Site"
+                            startIcon={
+                              <img src={ICONS.siteIcon} alt="Site" className="w-5 h-5" />
+                            }
+                            endIcon={
+                              <img src={ICONS.chevronDownIcon} alt="" className="w-5 h-5" />
+                            }
+                            options={dropdownsLoading ? [] : filteredSiteOptions}
+                            error={(errors.site as any)?.message}
+                          />
+                        )
                       )}
                     </form>
                   </div>
