@@ -610,7 +610,7 @@ const OrderDetailsScreen: React.FC = () => {
               {/* Customer info */}
               <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-6">
                 <div className="text-[18px] font-bold text-[#070f1b]">
-                  Customer Information
+                  Ordered by
                 </div>
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                   {[

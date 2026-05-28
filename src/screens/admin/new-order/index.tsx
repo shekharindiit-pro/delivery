@@ -330,7 +330,7 @@ const NewOrder: React.FC = () => {
                   className={`text-[18px] text-[#888889] ${refreshDetailsLoading ? 'animate-spin' : ''}`}
                 />
                 <span className="text-[13px] font-medium text-[#888889]">
-                  Refresh Order Details
+                  Refresh Orders Status
                 </span>
               </button>
 
