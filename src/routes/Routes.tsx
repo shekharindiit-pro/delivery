@@ -193,7 +193,7 @@ const AdminRoutes = () => {
         }
       />
       <Route
-        path="/admin/routes/:route"
+        path="/admin/routes/details"
         element={
           <ProtectedRoute requiredPermissions={[Permission.VIEW_ROUTES]}>
             <Layout title={"Routes Management / Route Details"}>
@@ -203,7 +203,7 @@ const AdminRoutes = () => {
         }
       />
       <Route
-        path="/admin/routes/:route/orders/:orderId"
+        path="/admin/routes/details/orders/:orderId"
         element={
           <ProtectedRoute
             requiredPermissions={[

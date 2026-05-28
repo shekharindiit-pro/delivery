@@ -146,7 +146,7 @@ const RoutesScreen: React.FC = () => {
         selectedSites.length === 0 ? true : selectedSites.includes(r.location as SiteName);
       const matchesSearch = !s
         ? true
-        : `${r.route} ${r.driverName} ${r.driverEmail} ${r.location}`
+        : `${r.driverName} ${r.driverEmail} ${r.location}`
             .toLowerCase()
             .includes(s);
       return matchesFilter && matchesSites && matchesSearch;
@@ -170,15 +170,6 @@ const RoutesScreen: React.FC = () => {
 
   const columns = React.useMemo(
     () => [
-      {
-        name: "Route",
-        selector: (row: RouteRow) => row.route,
-        sortable: false,
-        width: "95px",
-        cell: (row: RouteRow) => (
-          <div className="text-[14px] text-[#070f1b]">{row.route}</div>
-        ),
-      },
       {
         name: "Driver",
         selector: (row: RouteRow) => row.driverName,
@@ -261,7 +252,7 @@ const RoutesScreen: React.FC = () => {
         cell: (row: RouteRow) => (
           <button
             type="button"
-            onClick={() => navigate(`./${encodeURIComponent(row.route)}`)}
+            onClick={() => navigate(`./details`)}
             className="flex items-center gap-2 text-[14px] text-[#0882df] cursor-pointer"
           >
             <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />
@@ -417,7 +408,7 @@ const RoutesScreen: React.FC = () => {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by route"
+                placeholder="Search by driver"
                 className="w-full h-[44px] rounded-[12px] border border-[#eff1f8] pl-12 pr-4 text-[14px] outline-none focus:border-[#0882df]/40"
               />
             </div>
@@ -450,11 +441,11 @@ const RoutesScreen: React.FC = () => {
 
         {/* Mobile cards */}
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
-          {filteredRoutes.map((r) => {
+          {filteredRoutes.map((r, idx) => {
             const s = statusStyle[r.status];
             return (
               <div
-                key={r.route}
+                key={`${r.driverEmail}-${idx}`}
                 className="border border-[#eff1f8] rounded-[14px] p-4"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -465,10 +456,7 @@ const RoutesScreen: React.FC = () => {
                       className="w-10 h-10 rounded-full object-cover"
                     />
                     <div className="min-w-0">
-                      <div className="text-[14px] font-semibold text-[#070f1b]">
-                        {r.route}
-                      </div>
-                      <div className="text-[13px] text-[#070f1b] truncate">
+                      <div className="text-[14px] font-semibold text-[#070f1b] truncate">
                         {r.driverName}
                       </div>
                       <div className="text-[11px] text-[#888889] truncate">
@@ -504,7 +492,7 @@ const RoutesScreen: React.FC = () => {
                   <span>{r.location}</span>
                   <button
                     type="button"
-                    onClick={() => navigate(`./${encodeURIComponent(r.route)}`)}
+                    onClick={() => navigate(`./details`)}
                     className="flex items-center gap-2 text-[13px] text-[#0882df]"
                   >
                     <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />

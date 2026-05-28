@@ -96,7 +96,7 @@ const getStepsFromStatus = (orderStatus: string): Array<{ key: StepKey; done: bo
 };
 
 const OrderDetailsScreen: React.FC = () => {
-  const { route, orderId } = useParams();
+  const { orderId } = useParams();
   const [addEventOpen, setAddEventOpen] = React.useState(false);
   const [eventDetails, setEventDetails] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -169,13 +169,13 @@ const OrderDetailsScreen: React.FC = () => {
   const order = React.useMemo(
     () => ({
       orderId: orderDetails?.external_order_id?.toString() || orderId || "-",
-      route: completeDetails?.RouteNo || route || "-",
+      route: completeDetails?.RouteNo || "-",
       driver: completeDetails?.DriverFirstName && completeDetails?.DriverLastName
         ? `${completeDetails.DriverFirstName} ${completeDetails.DriverLastName}`
         : "-",
       deliveredAt: formatTime(completeDetails?.DeliveryArrival) || "-",
     }),
-    [orderDetails, orderId, route, completeDetails]
+    [orderDetails, orderId, completeDetails]
   );
 
   // Customer info

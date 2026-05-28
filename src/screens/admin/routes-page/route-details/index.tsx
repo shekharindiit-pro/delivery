@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import DataTable from "react-data-table-component";
 import { Icon } from "@iconify/react";
 import { IMAGES } from "@/contants/images";
@@ -46,9 +46,7 @@ const deliveryStatusStyle: Record<
 };
 
 const RouteDetailsScreen: React.FC = () => {
-  const { route } = useParams();
   const navigate = useNavigate();
-  const routeId = route ?? "RT-101";
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [deliveryFilter, setDeliveryFilter] = React.useState<
     OrderDeliveryStatusFilter
@@ -58,7 +56,6 @@ const RouteDetailsScreen: React.FC = () => {
 
   // Dummy data (UI-only). Replace with API data when backend is ready.
   const routeSummary = {
-    route: routeId,
     status: "At Risk" as RouteStatus,
     driverName: "Michelle Martinez",
     driverEmail: "michelle@gmail.com",
@@ -246,7 +243,7 @@ const RouteDetailsScreen: React.FC = () => {
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
             <div className="text-[20px] sm:text-[24px] font-bold text-[#070f1b] min-w-0 truncate">
-              {routeSummary.route}
+              {routeSummary.driverName}
             </div>
             <div
               className="h-[30px] px-5 rounded-full flex items-center justify-center text-[12px]"
@@ -258,9 +255,7 @@ const RouteDetailsScreen: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-6 text-[13px] sm:text-[14px] text-[#070f1b] min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <Icon icon="mdi:account" className="text-[18px] text-[#0882df]" />
-              <span className="text-[#070f1b]">{routeSummary.driverName}</span>
-              <span className="text-[#888889] hidden sm:inline">•</span>
+              <Icon icon="mdi:email-outline" className="text-[18px] text-[#0882df]" />
               <span className="text-[#888889] min-w-0 truncate max-w-[220px] sm:max-w-none">
                 {routeSummary.driverEmail}
               </span>
@@ -310,7 +305,7 @@ const RouteDetailsScreen: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div>
             <div className="text-[18px] font-bold text-[#070f1b]">
-              Orders List - {routeSummary.route}
+              Orders List
             </div>
             <div className="text-[12px] text-[#888889]">
               Manage all order here
