@@ -1,6 +1,7 @@
 import React from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import DataTable from "react-data-table-component";
+import { Icon } from "@iconify/react";
 import { ICONS } from "@/contants/icons";
 import {
   OrdersStatusPopover,
@@ -569,30 +570,28 @@ const DriverDetails: React.FC = () => {
             )}
           </div>
 
-          {/* Load More Button */}
-          {hasMore && !driverLoading && filteredOrders.length > 0 && (
-            <div className="flex justify-center mt-6">
-              <button
-                onClick={loadMoreOrders}
-                disabled={ordersLoading}
-                className={`flex items-center justify-center bg-[#0882df] text-white rounded-lg hover:bg-[#0663a8] transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${ordersLoading ? 'w-12 h-12' : 'px-6 py-3'
-                  }`}
-              >
-                {ordersLoading ? (
-                  <Loader />
-                ) : (
-                  <span className="text-[14px] font-medium">Load More Orders</span>
-                )}
-              </button>
+          {/* Load More */}
+          {!driverLoading && filteredOrders.length > 0 && (
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <div className="w-full text-right text-[12px] text-[#888889] italic">
+                Showing {filteredOrders.length} of {totalOrders}
+              </div>
+              {hasMore && (
+                <button
+                  type="button"
+                  onClick={loadMoreOrders}
+                  disabled={ordersLoading}
+                  className="h-[44px] px-6 rounded-[12px] border border-[#eff1f8] bg-[#F8F8FA] text-[14px] font-medium text-[#0882df] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Icon
+                    icon="mdi:reload"
+                    className={`text-[18px] ${ordersLoading ? "animate-spin" : ""}`}
+                  />
+                  {ordersLoading ? "Loading..." : "Load More"}
+                </button>
+              )}
             </div>
           )}
-
-          {/* Total Orders Info */}
-          {/* {totalOrders > 0 && (
-            <div className="text-center mt-4 text-[12px] text-[#888889]">
-              Showing {filteredOrders.length} of {totalOrders} orders
-            </div>
-          )} */}
         </div>
       </div>
     </div>

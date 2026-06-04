@@ -42,59 +42,100 @@ const RoutesScreen: React.FC = () => {
   const [selectedSites, setSelectedSites] = React.useState<string[]>([]);
   const navigate = useNavigate();
   const [search, setSearch] = React.useState("");
+  const appliedSearchRef = React.useRef("");
+  const [searching, setSearching] = React.useState(false);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [routes, setRoutes] = React.useState<RouteRow[]>([]);
+  const [siteOptions, setSiteOptions] = React.useState<string[]>([]);
   const [serverTotals, setServerTotals] = React.useState({
     totalRoutes: 0,
     totalPackages: 0,
     delivered: 0,
   });
   const [loading, setLoading] = React.useState(true);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const PER_PAGE = 10;
+  const [page, setPage] = React.useState(1);
+  const [hasMore, setHasMore] = React.useState(false);
+  const [totalRoutes, setTotalRoutes] = React.useState(0);
 
   const { handle_get_driver_routes_req } = HandleApiRequest();
 
-  const fetchRoutes = React.useCallback(async () => {
-    try {
-      setLoading(true);
-      const payload: any = {
-        status: filter,
-        dateFilter: {
-          type: dateFilter,
-          ...(dateFilter === "Custom" && customDate
-            ? { customFromDate: customDate, customToDate: customDate }
-            : {}),
-        },
-      };
-      const response = await handle_get_driver_routes_req(payload);
-      if (response.success) {
-        const apiRoutes = (response.body?.routes || []).map((r: any) => ({
-          driverId: r.driverId,
-          driverName: r.driverName || "Unknown",
-          driverEmail: r.driverEmail || "-",
-          driverAvatar: r.driverAvatar || IMAGES.Avatar1,
-          packagesText: r.packagesText,
-          progressPct: r.progressPct,
-          progressColor: r.progressColor,
-          deliveredPerHour: r.deliveredPerHour,
-          location: r.location,
-          status: r.status as RouteStatus,
-        }));
-        setRoutes(apiRoutes);
-        setServerTotals(response.body?.totals || { totalRoutes: 0, totalPackages: 0, delivered: 0 });
-      } else {
-        setRoutes([]);
+  const fetchRoutes = React.useCallback(
+    async (pageToLoad = 1, loadMore = false, searchMode = false) => {
+      try {
+        if (loadMore) setLoadingMore(true);
+        else if (searchMode) setSearching(true);
+        else setLoading(true);
+
+        const payload: any = {
+          status: filter,
+          page: pageToLoad,
+          perPage: PER_PAGE,
+          search: appliedSearchRef.current,
+          sites: selectedSites,
+          dateFilter: {
+            type: dateFilter,
+            ...(dateFilter === "Custom" && customDate
+              ? { customFromDate: customDate, customToDate: customDate }
+              : {}),
+          },
+        };
+        const response = await handle_get_driver_routes_req(payload);
+        if (response.success) {
+          const apiRoutes = (response.body?.routes || []).map((r: any) => ({
+            driverId: r.driverId,
+            driverName: r.driverName || "Unknown",
+            driverEmail: r.driverEmail || "-",
+            driverAvatar: r.driverAvatar || IMAGES.Avatar1,
+            packagesText: r.packagesText,
+            progressPct: r.progressPct,
+            progressColor: r.progressColor,
+            deliveredPerHour: r.deliveredPerHour,
+            location: r.location,
+            status: r.status as RouteStatus,
+          }));
+          setRoutes((prev) => (loadMore ? [...prev, ...apiRoutes] : apiRoutes));
+          setServerTotals(
+            response.body?.totals || { totalRoutes: 0, totalPackages: 0, delivered: 0 }
+          );
+          if (Array.isArray(response.body?.siteOptions)) {
+            setSiteOptions(response.body.siteOptions);
+          }
+          const pg = response.body?.pagination;
+          if (pg) {
+            setHasMore(!!pg.hasMore);
+            setTotalRoutes(pg.totalRoutes || 0);
+            setPage(pg.currentPage || pageToLoad);
+          }
+        } else if (!loadMore) {
+          setRoutes([]);
+        }
+      } catch (err) {
+        console.error("Error fetching driver routes:", err);
+        if (!loadMore) setRoutes([]);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+        setSearching(false);
       }
-    } catch (err) {
-      console.error("Error fetching driver routes:", err);
-      setRoutes([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [filter, dateFilter, customDate]);
+    },
+    [filter, dateFilter, customDate, selectedSites]
+  );
 
   React.useEffect(() => {
-    fetchRoutes();
+    fetchRoutes(1, false);
   }, [fetchRoutes]);
+
+  const loadMore = () => {
+    if (!loadingMore && hasMore) fetchRoutes(page + 1, true);
+  };
+
+  // Trigger search on icon click / Enter — localized loader on the search button
+  const applySearch = () => {
+    appliedSearchRef.current = search.trim();
+    fetchRoutes(1, false, true);
+  };
 
   React.useEffect(() => {
     if (!sitesOpen) return;
@@ -116,23 +157,8 @@ const RoutesScreen: React.FC = () => {
     };
   }, [sitesOpen]);
 
-  const siteOptions = React.useMemo(() => {
-    return Array.from(new Set(routes.map((r) => r.location).filter(Boolean))).sort();
-  }, [routes]);
-
-  const filteredRoutes = React.useMemo(() => {
-    const s = search.trim().toLowerCase();
-    return routes.filter((r) => {
-      const matchesSites =
-        selectedSites.length === 0 ? true : selectedSites.includes(r.location);
-      const matchesSearch = !s
-        ? true
-        : `${r.driverName} ${r.driverEmail} ${r.location}`
-            .toLowerCase()
-            .includes(s);
-      return matchesSites && matchesSearch;
-    });
-  }, [routes, search, selectedSites]);
+  // Routes are already filtered (status/date/site/search) and paginated by the backend
+  const filteredRoutes = routes;
 
   const siteLabel = React.useMemo(() => {
     if (selectedSites.length === 0) return "All";
@@ -416,17 +442,31 @@ const RoutesScreen: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:items-center">
             <div className="relative w-full sm:w-[240px]">
-              <img
-                src={ICONS.search}
-                alt="search"
-                className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5"
-              />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applySearch();
+                }}
                 placeholder="Search by driver"
-                className="w-full h-[44px] rounded-[12px] border border-[#eff1f8] pl-12 pr-4 text-[14px] outline-none focus:border-[#0882df]/40"
+                className="w-full h-[44px] rounded-[12px] border border-[#eff1f8] pl-4 pr-12 text-[14px] outline-none focus:border-[#0882df]/40"
               />
+              <button
+                type="button"
+                onClick={applySearch}
+                disabled={searching}
+                aria-label="Search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-[8px] flex items-center justify-center hover:bg-[#f8f8fa] disabled:opacity-50"
+              >
+                {searching ? (
+                  <Icon
+                    icon="mdi:loading"
+                    className="text-[20px] text-[#0882df] animate-spin"
+                  />
+                ) : (
+                  <img src={ICONS.search} alt="search" className="w-5 h-5" />
+                )}
+              </button>
             </div>
 
             <div className="relative">
@@ -625,6 +665,29 @@ const RoutesScreen: React.FC = () => {
             />
           </div>
         </div>
+
+        {/* Load More */}
+        {routes.length > 0 && (
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <div className="w-full text-right text-[12px] text-[#888889] italic">
+              Showing {filteredRoutes.length} of {totalRoutes}
+            </div>
+            {hasMore && (
+              <button
+                type="button"
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="h-[44px] px-6 rounded-[12px] border border-[#eff1f8] bg-[#F8F8FA] text-[14px] font-medium text-[#0882df] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Icon
+                  icon="mdi:reload"
+                  className={`text-[18px] ${loadingMore ? "animate-spin" : ""}`}
+                />
+                {loadingMore ? "Loading..." : "Load More"}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

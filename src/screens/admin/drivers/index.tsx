@@ -5,7 +5,6 @@ import { IMAGES } from "@/contants/images";
 import { ICONS } from "@/contants/icons";
 import { useNavigate } from "react-router-dom";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
-import { Loader } from "@/components";
 import toast from "react-hot-toast";
 import { Sentry } from "react-activity";
 
@@ -28,25 +27,13 @@ const Drivers: React.FC = () => {
   const [driversData, setDriversData] = React.useState<DriverRow[]>([]);
   const navigate = useNavigate();
 
-  const { handle_get_all_drivers_req, handle_get_all_orders_req } = HandleApiRequest();
+  const { handle_get_all_drivers_req } = HandleApiRequest();
 
   // Transform API driver data to DriverRow format
-  const transformDriverData = (apiDriver: any, ordersData: any[] = []): DriverRow => {
-    // Filter orders for this driver
-    const driverOrders = ordersData.filter(order =>
-      order.driver_id === apiDriver._id ||
-      order.driver_id === apiDriver.external_driver_id
-    );
-
-    // Count delivered orders
-    const deliveredCount = driverOrders.filter(order =>
-      order.order_status === 'DeliveryCompleted'
-    ).length;
-
-    // Total assigned orders
-    const totalAssigned = driverOrders.length;
-
-    // Format as "delivered/total"
+  const transformDriverData = (apiDriver: any): DriverRow => {
+    // Counts come pre-calculated from the backend (delivered/total)
+    const deliveredCount = apiDriver.delivered_count ?? 0;
+    const totalAssigned = apiDriver.total_assigned ?? 0;
     const deliveryStats = `${deliveredCount}/${totalAssigned}`;
 
     return {
@@ -65,21 +52,12 @@ const Drivers: React.FC = () => {
     try {
       setDriversLoading(true);
 
-      // Fetch both drivers and orders data
-      const [driversResponse, ordersResponse] = await Promise.all([
-        handle_get_all_drivers_req({}),
-        handle_get_all_orders_req({})
-      ]);
+      const driversResponse = await handle_get_all_drivers_req({});
 
       if (driversResponse.success) {
         if (Array.isArray(driversResponse.body)) {
-          // Get orders data for delivery count calculation
-          const ordersData = ordersResponse.success && Array.isArray(ordersResponse.body)
-            ? ordersResponse.body
-            : [];
-
-          const transformedDrivers = driversResponse.body.map(driver =>
-            transformDriverData(driver, ordersData)
+          const transformedDrivers = driversResponse.body.map(
+            (driver: any) => transformDriverData(driver)
           );
           setDriversData(transformedDrivers);
         } else {

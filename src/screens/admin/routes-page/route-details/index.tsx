@@ -123,21 +123,29 @@ const RouteDetailsScreen: React.FC = () => {
         setDriver(res.body.driver);
         setOrders(res.body.orders || []);
 
-        // Compute totals from ALL orders (not just the filtered ones)
-        // by also fetching without status filter on first load.
-        // For simplicity: compute totals from current orders.
-        let totalPackages = 0;
-        let delivered = 0;
-        for (const o of res.body.orders || []) {
-          const count = packageCountOf(o.complete_order_details);
-          totalPackages += count;
-          if (o.order_status === "DeliveryCompleted") delivered += count;
+        // Top stats come from the backend summary (computed over ALL the driver's
+        // orders), so they stay constant when the orders-list filters change.
+        if (res.body.summary) {
+          setSummaryTotals({
+            totalPackages: res.body.summary.totalPackages || 0,
+            delivered: res.body.summary.delivered || 0,
+            undelivered: res.body.summary.undelivered || 0,
+          });
+        } else {
+          // Fallback: compute from returned orders
+          let totalPackages = 0;
+          let delivered = 0;
+          for (const o of res.body.orders || []) {
+            const count = packageCountOf(o.complete_order_details);
+            totalPackages += count;
+            if (o.order_status === "DeliveryCompleted") delivered += count;
+          }
+          setSummaryTotals({
+            totalPackages,
+            delivered,
+            undelivered: totalPackages - delivered,
+          });
         }
-        setSummaryTotals({
-          totalPackages,
-          delivered,
-          undelivered: totalPackages - delivered,
-        });
       }
     } catch (err) {
       console.error("Error loading driver details:", err);
