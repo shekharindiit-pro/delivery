@@ -54,6 +54,7 @@ const NewOrder: React.FC = () => {
   const [refreshDetailsLoading, setRefreshDetailsLoading] = React.useState(false);
   const [ordersLoading, setOrdersLoading] = React.useState(true);
   const [ordersData, setOrdersData] = React.useState<NewOrderRow[]>([]);
+  const [total, setTotal] = React.useState(0);
   const [isInitialLoad, setIsInitialLoad] = React.useState(true);
 
   const { handle_refresh_orders_req, handle_refresh_orders_details_req, handle_get_all_orders_req } = HandleApiRequest();
@@ -90,7 +91,10 @@ const NewOrder: React.FC = () => {
 
 
       // Prepare filter data
-      const filterData: any = {};
+      const filterData: any = {
+        page,
+        perPage,
+      };
 
       // Add status filter
       if (selectedStatus) {
@@ -117,19 +121,26 @@ const NewOrder: React.FC = () => {
       const response = await handle_get_all_orders_req(filterData);
 
       if (response.success) {
-        if (Array.isArray(response.body)) {
-          const transformedOrders = response.body.map(transformOrderData);
-          setOrdersData(transformedOrders);
+        // Backend returns { orders, total, page, perPage, totalPages }
+        const body = response.body || {};
+        const ordersList = Array.isArray(body) ? body : body.orders;
+
+        if (Array.isArray(ordersList)) {
+          setOrdersData(ordersList.map(transformOrderData));
+          setTotal(typeof body.total === "number" ? body.total : ordersList.length);
         } else {
           setOrdersData([]);
+          setTotal(0);
         }
       } else {
         toast.error(response.message || "Failed to fetch orders.");
         setOrdersData([]);
+        setTotal(0);
       }
     } catch (error) {
       toast.error("An error occurred while fetching orders.");
       setOrdersData([]);
+      setTotal(0);
     } finally {
       setOrdersLoading(false);
       setPageLoadingFilter(false);
@@ -140,19 +151,15 @@ const NewOrder: React.FC = () => {
     }
   };
 
-  // Fetch orders on component mount
+  // Fetch orders on mount and whenever filters or page change (server-side pagination)
   React.useEffect(() => {
-    setOrdersLoading(true);
-    fetchAllOrders();
-  }, []);
-
-  // Refetch orders when filters change
-  React.useEffect(() => {
-    setPageLoadingFilter(true);
-    if (!isInitialLoad) {
-      fetchAllOrders();
+    if (isInitialLoad) {
+      setOrdersLoading(true);
+    } else {
+      setPageLoadingFilter(true);
     }
-  }, [selectedStatus, selectedDate, customDate]);
+    fetchAllOrders();
+  }, [selectedStatus, selectedDate, customDate, page]);
 
   const onRefreshOrders = async () => {
     try {
@@ -192,19 +199,12 @@ const NewOrder: React.FC = () => {
     }
   };
 
-  // Use API data (filtering is done on backend)
-  const data = ordersData;
-  const filtered = data;
-
-  const total = filtered.length;
+  // Data is already paginated by the backend (filtering + paging done server-side)
   const totalPages = Math.max(1, Math.ceil(total / perPage));
   const safePage = Math.min(page, totalPages);
-  const startIdx = (safePage - 1) * perPage;
-  const endIdx = Math.min(startIdx + perPage, total);
-  const pagedData = React.useMemo(
-    () => filtered.slice(startIdx, endIdx),
-    [filtered, startIdx, endIdx]
-  );
+  const startIdx = total === 0 ? -1 : (safePage - 1) * perPage;
+  const endIdx = Math.min(startIdx + ordersData.length, total);
+  const pagedData = ordersData;
 
   const columns = React.useMemo(
     () => [
