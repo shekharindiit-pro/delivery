@@ -23,8 +23,7 @@ type DeliveryStatus =
 type OrderRow = {
   orderId: string;
   orderDate: string;
-  customerName: string;
-  customerEmail: string;
+  pickupContact: string;
   pickupLocation: string;
   dropLocation: string;
   deliveryStatus: DeliveryStatus;
@@ -167,8 +166,7 @@ const RouteDetailsScreen: React.FC = () => {
         return {
           orderId: String(o.external_order_id ?? o._id),
           orderDate: formatOrderDate(o.order_created_on || cod.CreationUTC),
-          customerName: o.customer_name || cod.Caller || "-",
-          customerEmail: o.customer_email || cod.Email || "-",
+          pickupContact: cod.PContact || "",
           pickupLocation:
             o.pickup_location ||
             [cod.PCity, cod.PState].filter(Boolean).join(", ") ||
@@ -249,18 +247,13 @@ const RouteDetailsScreen: React.FC = () => {
         ),
       },
       {
-        name: "Customer Name",
-        selector: (row: OrderRow) => row.customerName,
+        name: "Pickup Contact",
+        selector: (row: OrderRow) => row.pickupContact,
         sortable: false,
-        minWidth: "220px",
+        minWidth: "180px",
         cell: (row: OrderRow) => (
-          <div className="flex flex-col min-w-0">
-            <div className="text-[14px] text-[#070f1b] leading-[20px] truncate">
-              {row.customerName}
-            </div>
-            <div className="text-[11px] text-[#888889] leading-[16px] truncate">
-              {row.customerEmail}
-            </div>
+          <div className="text-[14px] text-[#070f1b] truncate">
+            {row.pickupContact || "-"}
           </div>
         ),
       },
@@ -486,15 +479,14 @@ const RouteDetailsScreen: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="mt-3">
-                  <div className="text-[13px] text-[#888889]">Customer</div>
-                  <div className="text-[14px] text-[#070f1b]">
-                    {o.customerName}
+                {o.pickupContact && (
+                  <div className="mt-3">
+                    <div className="text-[13px] text-[#888889]">Pickup Contact</div>
+                    <div className="text-[14px] text-[#070f1b]">
+                      {o.pickupContact}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#888889]">
-                    {o.customerEmail}
-                  </div>
-                </div>
+                )}
 
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px] text-[#888889]">
                   <div className="flex items-center gap-2">

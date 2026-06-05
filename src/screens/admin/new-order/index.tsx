@@ -16,6 +16,7 @@ type NewOrderRow = {
   id: string;
   customerName: string;
   customerEmail: string;
+  pickupContact: string;
   pickupLocation: string;
   dropLocation: string;
   status: OrderDeliveryStatus;
@@ -79,6 +80,7 @@ const NewOrder: React.FC = () => {
       id: apiOrder.external_order_id || apiOrder._id,
       customerName: apiOrder.customer_name || 'N/A',
       customerEmail: apiOrder.customer_email || 'N/A',
+      pickupContact: (apiOrder.complete_order_details && apiOrder.complete_order_details.PContact) || '',
       pickupLocation: apiOrder.pickup_location || 'N/A',
       dropLocation: apiOrder.drop_location || 'N/A',
       status: mapStatus(apiOrder.order_status),
@@ -216,16 +218,11 @@ const NewOrder: React.FC = () => {
         ),
       },
       {
-        name: "Customer Name",
-        width: "210px",
+        name: "Pickup Contact",
+        width: "170px",
         cell: (row: NewOrderRow) => (
-          <div className="min-w-0">
-            <div className="text-[14px] text-[#070f1b] leading-[21px] truncate">
-              {row.customerName}
-            </div>
-            <div className="text-[11px] text-[#888889] leading-[16.5px] truncate">
-              {row.customerEmail}
-            </div>
+          <div className="text-[14px] text-[#070f1b] truncate">
+            {row.pickupContact || "-"}
           </div>
         ),
       },
@@ -318,7 +315,7 @@ const NewOrder: React.FC = () => {
                   Get New Orders
                 </span>
               </button>
-
+              {/*
               <button
                 type="button"
                 onClick={onRefreshOrdersDetails}
@@ -333,7 +330,7 @@ const NewOrder: React.FC = () => {
                   Refresh Orders Status
                 </span>
               </button>
-
+              */}
               <div className="relative">
                 <button
                   type="button"
@@ -474,9 +471,11 @@ const NewOrder: React.FC = () => {
                         <div className="text-[14px] font-semibold text-[#070f1b]">
                           {o.id}
                         </div>
-                        <div className="text-[12px] text-[#888889] mt-1 truncate">
-                          {o.customerName} • {o.customerEmail}
-                        </div>
+                        {o.pickupContact && (
+                          <div className="text-[11px] text-[#888889] mt-1 truncate">
+                            Pickup Contact: {o.pickupContact}
+                          </div>
+                        )}
                       </div>
                       <div
                         className={[

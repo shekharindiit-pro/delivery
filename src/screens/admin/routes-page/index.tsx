@@ -53,6 +53,8 @@ const RoutesScreen: React.FC = () => {
     delivered: 0,
   });
   const [loading, setLoading] = React.useState(true);
+  const [tableLoading, setTableLoading] = React.useState(false);
+  const initialDoneRef = React.useRef(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const PER_PAGE = 10;
   const [page, setPage] = React.useState(1);
@@ -63,10 +65,12 @@ const RoutesScreen: React.FC = () => {
 
   const fetchRoutes = React.useCallback(
     async (pageToLoad = 1, loadMore = false, searchMode = false) => {
+      const isInitial = !initialDoneRef.current;
       try {
         if (loadMore) setLoadingMore(true);
         else if (searchMode) setSearching(true);
-        else setLoading(true);
+        else if (!initialDoneRef.current) setLoading(true); // full-page only on first load
+        else setTableLoading(true); // filter/date/site change → table loader only
 
         const payload: any = {
           status: filter,
@@ -74,6 +78,8 @@ const RoutesScreen: React.FC = () => {
           perPage: PER_PAGE,
           search: appliedSearchRef.current,
           sites: selectedSites,
+          // Overall overview totals only needed on the first load
+          includeTotals: isInitial,
           dateFilter: {
             type: dateFilter,
             ...(dateFilter === "Custom" && customDate
@@ -96,9 +102,12 @@ const RoutesScreen: React.FC = () => {
             status: r.status as RouteStatus,
           }));
           setRoutes((prev) => (loadMore ? [...prev, ...apiRoutes] : apiRoutes));
-          setServerTotals(
-            response.body?.totals || { totalRoutes: 0, totalPackages: 0, delivered: 0 }
-          );
+          // Overview totals only on first load — they must NOT change with filters
+          if (isInitial) {
+            setServerTotals(
+              response.body?.totals || { totalRoutes: 0, totalPackages: 0, delivered: 0 }
+            );
+          }
           if (Array.isArray(response.body?.siteOptions)) {
             setSiteOptions(response.body.siteOptions);
           }
@@ -115,7 +124,9 @@ const RoutesScreen: React.FC = () => {
         console.error("Error fetching driver routes:", err);
         if (!loadMore) setRoutes([]);
       } finally {
+        initialDoneRef.current = true;
         setLoading(false);
+        setTableLoading(false);
         setLoadingMore(false);
         setSearching(false);
       }
@@ -576,7 +587,12 @@ const RoutesScreen: React.FC = () => {
 
         {/* Mobile cards */}
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
-          {filteredRoutes.map((r) => {
+          {(tableLoading || searching) && (
+            <div className="py-8 flex items-center justify-center">
+              <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
+            </div>
+          )}
+          {!(tableLoading || searching) && filteredRoutes.map((r) => {
             const s = statusStyle[r.status];
             return (
               <div
@@ -646,6 +662,12 @@ const RoutesScreen: React.FC = () => {
               columns={columns}
               data={filteredRoutes}
               responsive
+              progressPending={tableLoading || searching}
+              progressComponent={
+                <div className="py-10 flex items-center justify-center">
+                  <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
+                </div>
+              }
               className="modern-data-table"
               noDataComponent={
                 <div className="text-center py-5 flex flex-col items-center justify-center">
@@ -666,8 +688,8 @@ const RoutesScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Load More */}
-        {routes.length > 0 && (
+        {/* Load More (hidden while the table loader is running) */}
+        {routes.length > 0 && !tableLoading && !searching && (
           <div className="mt-4 flex flex-col items-center gap-2">
             <div className="w-full text-right text-[12px] text-[#888889] italic">
               Showing {filteredRoutes.length} of {totalRoutes}

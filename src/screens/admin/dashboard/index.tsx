@@ -1,7 +1,7 @@
 import React from "react";
 import { Icon } from "@iconify/react";
 import DataTable from "react-data-table-component";
-import Stats from "./Stats";
+import Stats, { type DashboardStats } from "./Stats";
 import {
   ResponsiveContainer,
   BarChart as RechartsBarChart,
@@ -15,10 +15,11 @@ import {
   Cell,
 } from "recharts";
 import { ICONS } from "@/contants/icons";
-import { DateFilter, SortByPopover } from "@/components/ui/filters-popover";
+import { useNavigate } from "react-router-dom";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
 
 type RouteRow = {
-  route: string;
+  driverId: string;
   driverName: string;
   driverEmail: string;
   packagesText: string;
@@ -31,7 +32,84 @@ type RouteRow = {
   status: { label: string; bg: string; text: string };
 };
 
+const routeStatusMeta = (s: string): { label: string; bg: string; text: string } => {
+  switch (s) {
+    case "At Risk":
+      return { label: "At Risk", bg: "#fff8ed", text: "#ffa600" };
+    case "Delayed":
+      return { label: "Delayed", bg: "#fef0f0", text: "#f04949" };
+    case "On Track":
+      return { label: "On Track", bg: "#eff1f8", text: "#462dba" };
+    case "Completed":
+      return { label: "Completed", bg: "#ebfdfb", text: "#01daae" };
+    default:
+      return { label: s || "-", bg: "#f8f8fa", text: "#888889" };
+  }
+};
+
+const formatTime = (iso?: string | null): string => {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "-";
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+};
+
 const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
+  const { handle_get_dashboard_routes_req } = HandleApiRequest();
+  const [routes, setRoutes] = React.useState<RouteRow[]>([]);
+  const [routesLoading, setRoutesLoading] = React.useState(true);
+  const [stats, setStats] = React.useState<DashboardStats>({
+    onTimePerformance: 0,
+    grossProfit: 0,
+    atRiskDeliveries: 0,
+  });
+
+  // Single dashboard call: returns both the at-risk routes and the overview stats
+  React.useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        setRoutesLoading(true);
+        const res = await handle_get_dashboard_routes_req({});
+        if (cancelled) return;
+        if (res.body?.stats) {
+          setStats({
+            onTimePerformance: res.body.stats.onTimePerformance || 0,
+            grossProfit: res.body.stats.grossProfit || 0,
+            atRiskDeliveries: res.body.stats.atRiskDeliveries || 0,
+          });
+        }
+        if (res.success && Array.isArray(res.body?.routes)) {
+          const mapped = res.body.routes.map((r: any) => ({
+            driverId: r.driverId,
+            driverName: r.driverName || "Unknown",
+            driverEmail: r.driverEmail || "-",
+            packagesText: r.packagesText,
+            progressPct: r.progressPct,
+            progressColor: r.progressColor,
+            deliveredPerHour: r.deliveredPerHour,
+            location: r.location,
+            targetCompletion: formatTime(r.targetCompletion),
+            actualCompletion: formatTime(r.actualCompletion),
+            status: routeStatusMeta(r.status),
+          })) as RouteRow[];
+          setRoutes(mapped);
+        } else {
+          setRoutes([]);
+        }
+      } catch (err) {
+        if (!cancelled) setRoutes([]);
+      } finally {
+        if (!cancelled) setRoutesLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const chartData = [
     { name: "Philadelphia", expected: 18, actual: 12, atRisk: 6 },
     { name: "Miami", expected: 6, actual: 3, atRisk: 2 },
@@ -65,72 +143,8 @@ const Dashboard: React.FC = () => {
     [compliance]
   );
 
-  const routes: RouteRow[] = [
-    {
-      route: "RT-101",
-      driverName: "Michelle Martinez",
-      driverEmail: "michelle@gmail.com",
-      packagesText: "58/95 packages",
-      progressPct: 61,
-      progressColor: "#ffa600",
-      deliveredPerHour: "3/ 5 per hr",
-      location: "Downtown District",
-      targetCompletion: "6:30 PM",
-      actualCompletion: "5:52 PM",
-      status: { label: "At Risk", bg: "#fff8ed", text: "#ffa600" },
-    },
-    {
-      route: "RT-102",
-      driverName: "Lucia Romero",
-      driverEmail: "lucia@gmail.com",
-      packagesText: "41/98 packages",
-      progressPct: 42,
-      progressColor: "#f04949",
-      deliveredPerHour: "22 / 20 per hr",
-      location: "Westside Area",
-      targetCompletion: "4:50 PM",
-      actualCompletion: "5:10 PM",
-      status: { label: "Delayed", bg: "#fef0f0", text: "#f04949" },
-    },
-    {
-      route: "RT-103",
-      driverName: "Josh Jackson",
-      driverEmail: "Josh47@gmail.com",
-      packagesText: "48/110 packages",
-      progressPct: 44,
-      progressColor: "#462dba",
-      deliveredPerHour: "18 / 18 per hr",
-      location: "Northside Plaza",
-      targetCompletion: "7:00 PM",
-      actualCompletion: "6:55 PM",
-      status: { label: "On Track", bg: "#eff1f8", text: "#462dba" },
-    },
-    {
-      route: "RT-104",
-      driverName: "Timothy Smith",
-      driverEmail: "tim23@gmail.com",
-      packagesText: "110/110 packages",
-      progressPct: 100,
-      progressColor: "#01daae",
-      deliveredPerHour: "14 / 14 per hr",
-      location: "Returning to Hub",
-      targetCompletion: "3:00 PM",
-      actualCompletion: "2:50 PM",
-      status: { label: "Completed", bg: "#ebfdfb", text: "#01daae" },
-    },
-  ];
-
   const columns = React.useMemo(
     () => [
-      {
-        name: "Route",
-        selector: (row: RouteRow) => row.route,
-        sortable: false,
-        width: "90px",
-        cell: (row: RouteRow) => (
-          <div className="text-[14px] text-[#070f1b]">{row.route}</div>
-        ),
-      },
       {
         name: "Driver",
         selector: (row: RouteRow) => row.driverName,
@@ -242,19 +256,20 @@ const Dashboard: React.FC = () => {
         name: "Actions",
         sortable: false,
         minWidth: "140px",
-        cell: () => (
-          <button className="flex items-center gap-1 text-[13px] text-[#0882df]">
+        cell: (row: RouteRow) => (
+          <button
+            type="button"
+            onClick={() => navigate(`/admin/routes/details/${row.driverId}`)}
+            className="flex items-center gap-1 text-[13px] text-[#0882df]"
+          >
             <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />
             View Details
           </button>
         ),
       },
     ],
-    []
+    [navigate]
   );
-
-  const [timeRange, setTimeRange] = React.useState<DateFilter>("Today");
-  const [timeRangeOpen, setTimeRangeOpen] = React.useState(false);
 
   return (
     <div className="flex flex-col gap-6">
@@ -286,34 +301,10 @@ const Dashboard: React.FC = () => {
             Track real-time metrics and stay ahead of delivery delays.
           </div>
         </div>
-        <div className="relative w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => setTimeRangeOpen((v) => !v)}
-            className="bg-[#f8f8fa] border border-[rgba(0,0,0,0.01)] rounded-[10px] px-2 py-2 text-[13px] font-medium text-[#070f1b] flex items-center gap-2 w-full sm:w-[120px] justify-between"
-            aria-haspopup="menu"
-            aria-expanded={timeRangeOpen}
-          >
-            <span>{timeRange}</span>
-            <Icon
-              icon="mdi:chevron-down"
-              className={`text-lg transition-transform ${
-                timeRangeOpen ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          <SortByPopover
-            open={timeRangeOpen}
-            onOpenChange={setTimeRangeOpen}
-            value={timeRange}
-            onApply={(v) => setTimeRange(v)}
-          />
-        </div>
       </div>
 
       {/* Overview stats */}
-      <Stats />
+      <Stats stats={stats} />
 
       {/* Charts */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
@@ -462,6 +453,8 @@ const Dashboard: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
+            onClick={() => navigate("/admin/routes")}
             className="h-10 rounded-[10px] px-4 text-[14px] font-medium text-white w-full sm:w-auto"
             style={{
               backgroundImage:
@@ -476,15 +469,12 @@ const Dashboard: React.FC = () => {
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
           {routes.map((r) => (
             <div
-              key={r.route}
+              key={r.driverId}
               className="border border-[#eff1f8] rounded-[14px] p-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="text-[14px] font-semibold text-[#070f1b]">
-                    {r.route}
-                  </div>
-                  <div className="text-[13px] text-[#070f1b] leading-[20px]">
                     {r.driverName}
                   </div>
                   <div className="text-[11px] text-[#888889]">
@@ -526,12 +516,21 @@ const Dashboard: React.FC = () => {
                 </div>
               </div>
 
-              <button className="mt-3 w-full flex items-center justify-center gap-2 text-[14px] text-[#0882df] border border-[#eff1f8] rounded-[10px] py-2">
+              <button
+                type="button"
+                onClick={() => navigate(`/admin/routes/details/${r.driverId}`)}
+                className="mt-3 w-full flex items-center justify-center gap-2 text-[14px] text-[#0882df] border border-[#eff1f8] rounded-[10px] py-2"
+              >
                 <Icon icon="mdi:eye-outline" className="text-[18px]" />
                 View Details
               </button>
             </div>
           ))}
+          {!routesLoading && routes.length === 0 && (
+            <div className="text-center text-[14px] text-[#888889] py-6">
+              No at-risk routes found
+            </div>
+          )}
         </div>
 
         {/* Desktop table (DataTable) */}
@@ -541,6 +540,7 @@ const Dashboard: React.FC = () => {
               columns={columns}
               data={routes}
               responsive
+              progressPending={routesLoading}
               className="modern-data-table"
               noDataComponent={
                 <div className="text-center py-5 flex flex-col items-center justify-center">
