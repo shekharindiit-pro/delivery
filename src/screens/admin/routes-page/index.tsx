@@ -283,10 +283,22 @@ const RoutesScreen: React.FC = () => {
         name: "Site",
         selector: (row: RouteRow) => row.location,
         sortable: false,
-        minWidth: "140px",
-        cell: (row: RouteRow) => (
-          <div className="text-[12px] text-[#888889]">{row.location}</div>
-        ),
+        minWidth: "160px",
+        cell: (row: RouteRow) => {
+          const cities = (row.location || "")
+            .split(";")
+            .map((c) => c.trim())
+            .filter(Boolean);
+          if (cities.length === 0)
+            return <div className="text-[12px] text-[#888889]">-</div>;
+          return (
+            <ul className="text-[12px] text-[#888889] list-disc pl-4 py-2 space-y-0.5 max-h-[88px] overflow-y-auto pr-1">
+              {cities.map((c, i) => (
+                <li key={i}>{c}</li>
+              ))}
+            </ul>
+          );
+        },
       },
       {
         name: "Route Status",
@@ -363,7 +375,7 @@ const RoutesScreen: React.FC = () => {
 
           {sitesOpen && (
             <div className="absolute right-0 mt-2 w-[240px] bg-white border border-[#eff1f8] rounded-[16px] shadow-[0px_4px_24px_rgba(0,0,0,0.08)] overflow-hidden z-30">
-              <div className="p-4 sm:p-5 flex flex-col gap-5 text-[14px] sm:text-[16px] text-[#070f1b]">
+              <div className="p-4 sm:p-5 flex flex-col gap-5 text-[14px] sm:text-[16px] text-[#070f1b] max-h-[320px] overflow-y-auto">
                 {(["All", ...siteOptions] as string[]).map((opt) => {
                   const isAll = opt === "All";
                   const checked = isAll
@@ -639,12 +651,20 @@ const RoutesScreen: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between text-[12px] text-[#888889]">
-                  <span>{r.location}</span>
+                <div className="mt-3 flex items-start justify-between gap-3 text-[12px] text-[#888889]">
+                  <ul className="list-disc pl-4 space-y-0.5 min-w-0 max-h-[120px] overflow-y-auto pr-1">
+                    {(r.location || "")
+                      .split(";")
+                      .map((c) => c.trim())
+                      .filter(Boolean)
+                      .map((c, i) => (
+                        <li key={i} className="break-words">{c}</li>
+                      ))}
+                  </ul>
                   <button
                     type="button"
                     onClick={() => navigate(`./details/${r.driverId}`)}
-                    className="flex items-center gap-2 text-[13px] text-[#0882df]"
+                    className="flex items-center gap-2 text-[13px] text-[#0882df] shrink-0"
                   >
                     <img src={ICONS.eyeBlue} alt="eye" className="w-5 h-5" />
                     View Details

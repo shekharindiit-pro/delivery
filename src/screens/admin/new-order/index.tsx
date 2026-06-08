@@ -57,6 +57,8 @@ const NewOrder: React.FC = () => {
   const [ordersData, setOrdersData] = React.useState<NewOrderRow[]>([]);
   const [total, setTotal] = React.useState(0);
   const [isInitialLoad, setIsInitialLoad] = React.useState(true);
+  const [search, setSearch] = React.useState("");
+  const appliedSearchRef = React.useRef("");
 
   const { handle_refresh_orders_req, handle_refresh_orders_details_req, handle_get_all_orders_req } = HandleApiRequest();
 
@@ -96,6 +98,7 @@ const NewOrder: React.FC = () => {
       const filterData: any = {
         page,
         perPage,
+        search: appliedSearchRef.current,
       };
 
       // Add status filter
@@ -162,6 +165,17 @@ const NewOrder: React.FC = () => {
     }
     fetchAllOrders();
   }, [selectedStatus, selectedDate, customDate, page]);
+
+  // Search by Order ID — applied on Enter / icon click only
+  const applySearch = () => {
+    appliedSearchRef.current = search.trim();
+    if (page !== 1) {
+      setPage(1); // triggers the effect above
+    } else {
+      setPageLoadingFilter(true);
+      fetchAllOrders();
+    }
+  };
 
   const onRefreshOrders = async () => {
     try {
@@ -301,6 +315,31 @@ const NewOrder: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-3">
+              <div className="relative w-full sm:w-[240px]">
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") applySearch();
+                  }}
+                  placeholder="Search by Order ID"
+                  className="w-full h-10 rounded-[10px] border border-black/5 bg-[#f8f8fa] pl-3 pr-10 text-[13px] outline-none focus:border-[#0882df]/40"
+                />
+                <button
+                  type="button"
+                  onClick={applySearch}
+                  disabled={pageLoadingFilter}
+                  aria-label="Search"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-[8px] flex items-center justify-center hover:bg-black/5 disabled:opacity-50"
+                >
+                  {pageLoadingFilter ? (
+                    <Icon icon="mdi:loading" className="text-[18px] text-[#0882df] animate-spin" />
+                  ) : (
+                    <img src={ICONS.search} alt="search" className="w-[18px] h-[18px]" />
+                  )}
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={onRefreshOrders}

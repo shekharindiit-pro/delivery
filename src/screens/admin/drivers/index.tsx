@@ -23,7 +23,10 @@ const Drivers: React.FC = () => {
   const [page, setPage] = React.useState(1);
   const perPage = 10;
   const [search, setSearch] = React.useState("");
+  const [total, setTotal] = React.useState(0);
   const [driversLoading, setDriversLoading] = React.useState(true);
+  const [tableLoading, setTableLoading] = React.useState(false);
+  const initialDoneRef = React.useRef(false);
   const [driversData, setDriversData] = React.useState<DriverRow[]>([]);
   const navigate = useNavigate();
 
@@ -48,57 +51,64 @@ const Drivers: React.FC = () => {
     };
   };
 
-  const fetchAllDrivers = async () => {
+  const fetchAllDrivers = async (pageArg: number, searchArg: string) => {
     try {
-      setDriversLoading(true);
+      if (!initialDoneRef.current) setDriversLoading(true); // full-page only on first load
+      else setTableLoading(true); // page/search change → table loader only
 
-      const driversResponse = await handle_get_all_drivers_req({});
+      const driversResponse = await handle_get_all_drivers_req({
+        page: pageArg,
+        perPage,
+        search: searchArg,
+      });
 
       if (driversResponse.success) {
-        if (Array.isArray(driversResponse.body)) {
-          const transformedDrivers = driversResponse.body.map(
-            (driver: any) => transformDriverData(driver)
-          );
-          setDriversData(transformedDrivers);
+        // Backend returns { drivers, total, page, perPage, totalPages }
+        const body = driversResponse.body || {};
+        const list = Array.isArray(body) ? body : body.drivers;
+        if (Array.isArray(list)) {
+          setDriversData(list.map((driver: any) => transformDriverData(driver)));
+          setTotal(typeof body.total === "number" ? body.total : list.length);
         } else {
           setDriversData([]);
+          setTotal(0);
         }
       } else {
         toast.error(driversResponse.message || "Failed to fetch drivers.");
         setDriversData([]);
+        setTotal(0);
       }
     } catch (error) {
       toast.error("An error occurred while fetching drivers.");
       setDriversData([]);
+      setTotal(0);
     } finally {
+      initialDoneRef.current = true;
       setDriversLoading(false);
+      setTableLoading(false);
     }
   };
 
-  // Fetch drivers on component mount
+  // Search is applied only on Enter / icon click (not on every keystroke)
+  const appliedSearchRef = React.useRef("");
+
+  // Fetch on mount and whenever the page changes (uses the last applied search)
   React.useEffect(() => {
-    fetchAllDrivers();
-  }, []);
-  // Use API data instead of static data
-  const data = driversData;
+    fetchAllDrivers(page, appliedSearchRef.current);
+  }, [page]);
 
-  const filtered = React.useMemo(() => {
-    const s = search.trim().toLowerCase();
-    if (!s) return data;
-    return data.filter((d) =>
-      `${d.name} ${d.email} ${d.vehicleType}`.toLowerCase().includes(s)
-    );
-  }, [data, search]);
+  const applySearch = () => {
+    appliedSearchRef.current = search.trim();
+    if (page !== 1) setPage(1); // page change triggers the effect
+    else fetchAllDrivers(1, appliedSearchRef.current);
+  };
 
-  const total = filtered.length;
+  // Data is already paginated + filtered by the backend
   const totalPages = Math.max(1, Math.ceil(total / perPage));
   const safePage = Math.min(page, totalPages);
-  const startIdx = (safePage - 1) * perPage;
-  const endIdx = Math.min(startIdx + perPage, total);
-  const pagedData = React.useMemo(
-    () => filtered.slice(startIdx, endIdx),
-    [filtered, startIdx, endIdx]
-  );
+  const startIdx = total === 0 ? -1 : (safePage - 1) * perPage;
+  const endIdx = Math.min(startIdx + driversData.length, total);
+  const pagedData = driversData;
 
   const columns = React.useMemo(
     () => [
@@ -201,24 +211,39 @@ const Drivers: React.FC = () => {
         </div>
 
         <div className="relative w-full sm:w-[340px]">
-          <div className="absolute left-4 top-1/2 -translate-y-1/2 ">
-            <img src={ICONS.search} alt="search" className="w-5 h-5" />
-          </div>
           <input
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") applySearch();
             }}
             placeholder="Search by driver name, or vehicle type"
-            className="w-full h-[44px] rounded-[12px] border border-[#eff1f8] pl-12 pr-4 text-[13px] outline-none focus:border-[#0882df]/40 bg-white"
+            className="w-full h-[44px] rounded-[12px] border border-[#eff1f8] pl-4 pr-12 text-[13px] outline-none focus:border-[#0882df]/40 bg-white"
           />
+          <button
+            type="button"
+            onClick={applySearch}
+            disabled={tableLoading}
+            aria-label="Search"
+            className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-[8px] flex items-center justify-center hover:bg-[#f8f8fa] disabled:opacity-50"
+          >
+            {tableLoading ? (
+              <Icon icon="mdi:loading" className="text-[20px] text-[#0882df] animate-spin" />
+            ) : (
+              <img src={ICONS.search} alt="search" className="w-5 h-5" />
+            )}
+          </button>
         </div>
       </div>
 
       {/* Mobile list */}
       <div className="md:hidden flex flex-col gap-3">
-        {pagedData.map((row) => (
+        {tableLoading && (
+          <div className="py-8 flex items-center justify-center">
+            <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
+          </div>
+        )}
+        {!tableLoading && pagedData.map((row) => (
           <div
             key={row.id}
             className="bg-white border border-[#eff1f8] rounded-[14px] p-4"
@@ -292,6 +317,12 @@ const Drivers: React.FC = () => {
             columns={columns}
             data={pagedData}
             responsive
+            progressPending={tableLoading}
+            progressComponent={
+              <div className="py-10 flex items-center justify-center">
+                <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
+              </div>
+            }
             className="modern-data-table"
             noDataComponent={
               <div className="text-center py-5 flex flex-col items-center justify-center">

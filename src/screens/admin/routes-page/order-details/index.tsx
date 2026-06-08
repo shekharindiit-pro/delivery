@@ -4,9 +4,6 @@ import DataTable from "react-data-table-component";
 import { Icon } from "@iconify/react";
 import { Sheet, SheetContent, SheetOverlay } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import EmailIcon from "@/components/svg-component/EmailIcon";
-import PhoneIcon from "@/components/svg-component/PhoneIcon";
-import UserIcon from "@/components/svg-component/UserIcon";
 import { ICONS } from "@/contants/icons";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
 import { Sentry } from "react-activity";
@@ -37,37 +34,71 @@ type PackageRow = {
   height: number;
 };
 
-// Helper function to format date
-const formatDate = (dateString: string | null | undefined): string => {
-  if (!dateString) return "-";
-  try {
-    const date = new Date(dateString);
-    return date.toLocaleString("en-US", {
-      month: "2-digit",
-      day: "2-digit",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return "-";
-  }
+// UTC offset (hours) for a timezone abbreviation
+const TZ_OFFSET: Record<string, number> = {
+  EST: -5, EDT: -4, CST: -6, CDT: -5, MST: -7, MDT: -6,
+  PST: -8, PDT: -7, AKST: -9, AKDT: -8, HST: -10, AST: -4,
 };
 
-// Helper function to format time only
-const formatTime = (dateString: string | null | undefined): string => {
-  if (!dateString) return "-";
-  try {
-    const date = new Date(dateString);
-    return date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return "-";
+// Return a Date whose UTC fields equal the order's LOCAL wall-clock time.
+//  - isUtc=true  : raw is a true instant (e.g. CreationUTC) → shift by the order's offset
+//  - isUtc=false : raw is a naive local string (e.g. DeliveryArrival) → show as-is
+const toOrderLocal = (
+  raw: string | null | undefined,
+  offset: number | undefined,
+  isUtc: boolean
+): Date | null => {
+  if (!raw) return null;
+  const str = String(raw);
+  const hasZone = /(Z|[+-]\d{2}:?\d{2})$/.test(str);
+  if (isUtc && offset !== undefined) {
+    const ms = new Date(hasZone ? str : str + "Z").getTime();
+    if (isNaN(ms)) return null;
+    return new Date(ms + offset * 3600000);
   }
+  // naive local (or unknown tz) → treat literal as UTC so UTC getters give the raw clock
+  const cleaned = str.replace(/(Z|[+-]\d{2}:?\d{2})$/, "");
+  const d = new Date(cleaned + "Z");
+  return isNaN(d.getTime()) ? null : d;
+};
+
+// Format date in the order's own timezone
+const formatDate = (
+  raw: string | null | undefined,
+  offset?: number,
+  label?: string,
+  isUtc = false
+): string => {
+  const d = toOrderLocal(raw, offset, isUtc);
+  if (!d) return "-";
+  const s = d.toLocaleString("en-US", {
+    timeZone: "UTC",
+    month: "2-digit",
+    day: "2-digit",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return label ? `${s} ${label}` : s;
+};
+
+// Format time only, in the order's own timezone
+const formatTime = (
+  raw: string | null | undefined,
+  offset?: number,
+  label?: string,
+  isUtc = false
+): string => {
+  const d = toOrderLocal(raw, offset, isUtc);
+  if (!d) return "-";
+  const s = d.toLocaleTimeString("en-US", {
+    timeZone: "UTC",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return label ? `${s} ${label}` : s;
 };
 
 // Helper function to format currency
@@ -151,6 +182,14 @@ const OrderDetailsScreen: React.FC = () => {
   // Extract complete order details
   const completeDetails = orderDetails?.complete_order_details || {};
 
+  // Order's own timezone (for displaying all times in that zone)
+  const orderTz: string = completeDetails?.DTimeZoneText || completeDetails?.PTimeZoneText || "";
+  const tzOffset: number | undefined = TZ_OFFSET[orderTz];
+  // Wrappers: times shown in the order's timezone (no tz label). Pass true for true-UTC fields (…UTC)
+  const fmtDate = (raw: any, isUtc = false) => formatDate(raw, tzOffset, "", isUtc);
+  const fmtTime = (raw: any, isUtc = false) => formatTime(raw, tzOffset, "", isUtc);
+  const fmtDatePlain = (raw: any, isUtc = false) => formatDate(raw, tzOffset, "", isUtc);
+
   // Dynamic steps based on order status
   const steps = React.useMemo(() => {
     return getStepsFromStatus(orderDetails?.order_status || "Scheduled");
@@ -173,7 +212,7 @@ const OrderDetailsScreen: React.FC = () => {
       driver: completeDetails?.DriverFirstName && completeDetails?.DriverLastName
         ? `${completeDetails.DriverFirstName} ${completeDetails.DriverLastName}`
         : "-",
-      deliveredAt: formatTime(completeDetails?.DeliveryArrival) || "-",
+      deliveredAt: fmtTime(completeDetails?.DeliveryArrival) || "-",
     }),
     [orderDetails, orderId, completeDetails]
   );
@@ -191,14 +230,16 @@ const OrderDetailsScreen: React.FC = () => {
   // Order info
   const orderInfo = React.useMemo(
     () => ({
-      orderedOn: formatDate(orderDetails?.order_created_on || completeDetails?.oDate),
+      orderedOn: orderDetails?.order_created_on
+        ? fmtDate(orderDetails.order_created_on, true)
+        : fmtDate(completeDetails?.oDate),
       roundTrip: completeDetails?.RoundTrip ? "Y" : "N",
-      pickupFrom: formatDate(completeDetails?.PickupTargetFrom),
-      pickupTo: formatDate(completeDetails?.PickupTargetTo),
-      pickupArrival: formatDate(completeDetails?.PickupArrival),
-      deliveryFrom: formatDate(completeDetails?.DeliveryTargetFrom),
-      deliveryTo: formatDate(completeDetails?.DeliveryTargetTo),
-      deliveryArrival: formatDate(completeDetails?.DeliveryArrival),
+      pickupFrom: fmtDate(completeDetails?.PickupTargetFrom),
+      pickupTo: fmtDate(completeDetails?.PickupTargetTo),
+      pickupArrival: fmtDate(completeDetails?.PickupArrival),
+      deliveryFrom: fmtDate(completeDetails?.DeliveryTargetFrom),
+      deliveryTo: fmtDate(completeDetails?.DeliveryTargetTo),
+      deliveryArrival: fmtDate(completeDetails?.DeliveryArrival),
       service: completeDetails?.ServiceName || "-",
       vehicle: completeDetails?.VehicleName || "-",
       pieces: completeDetails?.OrderPackages?.reduce((acc: number, pkg: any) => acc + (pkg.PackageCount || 0), 0)?.toString() || "-",
@@ -250,7 +291,7 @@ const OrderDetailsScreen: React.FC = () => {
     if (statusCodes.length > 0) {
       return statusCodes.map((status: any) => ({
         location: status.Location || "-",
-        refNo2: formatDate(status.EventUTC || status.ServerUTC),
+        refNo2: fmtDatePlain(status.EventUTC || status.ServerUTC, true),
         timeZone: status.TimeZoneText || completeDetails?.PTimeZoneText || "CST",
         details: status.StatusDescription || status.Details || "-",
       }));
@@ -263,7 +304,7 @@ const OrderDetailsScreen: React.FC = () => {
     if (completeDetails?.ScheduledUTC || completeDetails?.CreationUTC) {
       events.push({
         location: "-",
-        refNo2: formatDate(completeDetails?.ScheduledUTC || completeDetails?.CreationUTC),
+        refNo2: fmtDatePlain(completeDetails?.ScheduledUTC || completeDetails?.CreationUTC, true),
         timeZone: completeDetails?.PTimeZoneText || "CST",
         details: "Shipment information received",
       });
@@ -273,7 +314,7 @@ const OrderDetailsScreen: React.FC = () => {
     if (completeDetails?.PickupArrival) {
       events.push({
         location: `${completeDetails?.PCity || ""}, ${completeDetails?.PState || ""}`.trim() || "-",
-        refNo2: formatDate(completeDetails?.PickupArrival),
+        refNo2: fmtDatePlain(completeDetails?.PickupArrival),
         timeZone: completeDetails?.PTimeZoneText || "CST",
         details: "Driver reached pickup location",
       });
@@ -283,7 +324,7 @@ const OrderDetailsScreen: React.FC = () => {
     if (completeDetails?.PickupDeparture) {
       events.push({
         location: `${completeDetails?.PCity || ""}, ${completeDetails?.PState || ""}`.trim() || "-",
-        refNo2: formatDate(completeDetails?.PickupDeparture),
+        refNo2: fmtDatePlain(completeDetails?.PickupDeparture),
         timeZone: completeDetails?.PTimeZoneText || "CST",
         details: "Pickup completed",
       });
@@ -293,7 +334,7 @@ const OrderDetailsScreen: React.FC = () => {
     if (completeDetails?.DeliveryArrival) {
       events.push({
         location: `${completeDetails?.DCity || ""}, ${completeDetails?.DState || ""}`.trim() || "-",
-        refNo2: formatDate(completeDetails?.DeliveryArrival),
+        refNo2: fmtDatePlain(completeDetails?.DeliveryArrival),
         timeZone: completeDetails?.DTimeZoneText || "CST",
         details: "Shipment reached delivery location",
       });
@@ -303,7 +344,7 @@ const OrderDetailsScreen: React.FC = () => {
     if (completeDetails?.PODcompletion) {
       events.push({
         location: `${completeDetails?.DCity || ""}, ${completeDetails?.DState || ""}`.trim() || "-",
-        refNo2: formatDate(completeDetails?.PODcompletion),
+        refNo2: fmtDatePlain(completeDetails?.PODcompletion, false),
         timeZone: completeDetails?.DTimeZoneText || "CST",
         details: `Shipment completed and signed by [${completeDetails?.PODname || "Customer"}]`,
       });
@@ -606,52 +647,6 @@ const OrderDetailsScreen: React.FC = () => {
                 </div>
               </div>
 
-              {/* Customer info */}
-              <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-6">
-                <div className="text-[18px] font-bold text-[#070f1b]">
-                  Ordered by
-                </div>
-                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {[
-                    {
-                      label: "Name",
-                      value: customer.name,
-                      icon: <UserIcon fill="#0882df" width={18} height={18} />,
-                    },
-                    {
-                      label: "Email Address",
-                      value: customer.email,
-                      icon: <EmailIcon fill="#0882df" width={18} height={18} />,
-                    },
-                    {
-                      label: "Phone Number",
-                      value: customer.phone,
-                      icon: <PhoneIcon fill="#0882df" width={18} height={18} />,
-                    },
-                  ].map((item) => (
-                    <div key={item.label} className="flex items-start gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-full bg-[#f8f8fa] flex items-center justify-center shrink-0">
-                        {item.icon}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[14px] text-[#888889]">
-                          {item.label}
-                        </div>
-                        <div
-                          className={[
-                            "text-[14px] sm:text-[16px] text-[#070f1b] min-w-0 leading-snug",
-                            item.label === "Email Address" ? "truncate" : "truncate",
-                          ].join(" ")}
-                          title={item.value}
-                        >
-                          {item.value}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* Order info + charges */}
               <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-6">
                 <div className="text-[18px] font-bold text-[#070f1b]">
@@ -716,7 +711,7 @@ const OrderDetailsScreen: React.FC = () => {
                     ["Address", pickupInfo.address],
                     ["Pickup Special Instructions", pickupInfo.pickupInstructions],
                     ["Del. Special Instructions", pickupInfo.deliveryInstructions],
-                  ].map(([label, value]) => (
+                  ].filter(([, value]) => value && value !== "-").map(([label, value]) => (
                     <div key={label}>
                       <div className="text-[12px] text-[#888889]">{label}</div>
                       <div className="text-[14px] text-[#070f1b] break-words">
@@ -739,7 +734,10 @@ const OrderDetailsScreen: React.FC = () => {
                     ["Contact", deliveryInfo.contact],
                     ["Phone", deliveryInfo.phone],
                     ["Address", deliveryInfo.address],
-                  ].map(([label, value]) => (
+                    ["Ordered By Name", customer.name],
+                    ["Ordered By Email", customer.email],
+                    ["Ordered By Phone", customer.phone],
+                  ].filter(([, value]) => value && value !== "-").map(([label, value]) => (
                     <div key={label}>
                       <div className="text-[12px] text-[#888889]">{label}</div>
                       <div className="text-[14px] text-[#070f1b] break-words">
