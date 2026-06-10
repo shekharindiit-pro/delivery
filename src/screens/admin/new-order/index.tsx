@@ -6,7 +6,7 @@ import {
   OrdersFiltersPopover,
   type OrderDeliveryStatus,
 } from "@/components/ui/filters-popover";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
 import { Loader } from "@/components";
 import toast from "react-hot-toast";
@@ -40,16 +40,30 @@ const statusPill = (status: OrderDeliveryStatus) => {
 
 const NewOrder: React.FC = () => {
   const navigate = useNavigate();
-  const [page, setPage] = React.useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [page, setPage] = React.useState(
+    () => Number(searchParams.get("page")) || 1
+  );
   const perPage = 10;
 
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [selectedStatus, setSelectedStatus] =
-    React.useState<OrderDeliveryStatus | null>(null);
+    React.useState<OrderDeliveryStatus | null>(
+      () => (searchParams.get("status") as OrderDeliveryStatus) || null
+    );
   const [selectedDate, setSelectedDate] = React.useState<
     "Today" | "This Week" | "This Month" | "Custom"
-  >("Today");
-  const [customDate, setCustomDate] = React.useState<string>("");
+  >(
+    () =>
+      (searchParams.get("date") as
+        | "Today"
+        | "This Week"
+        | "This Month"
+        | "Custom") || "Today"
+  );
+  const [customDate, setCustomDate] = React.useState<string>(
+    () => searchParams.get("customDate") || ""
+  );
   const [pageLoadingFilter, setPageLoadingFilter] = React.useState(false);
   const [refreshLoading, setRefreshLoading] = React.useState(false);
   const [refreshDetailsLoading, setRefreshDetailsLoading] = React.useState(false);
@@ -57,8 +71,10 @@ const NewOrder: React.FC = () => {
   const [ordersData, setOrdersData] = React.useState<NewOrderRow[]>([]);
   const [total, setTotal] = React.useState(0);
   const [isInitialLoad, setIsInitialLoad] = React.useState(true);
-  const [search, setSearch] = React.useState("");
-  const appliedSearchRef = React.useRef("");
+  const [search, setSearch] = React.useState(
+    () => searchParams.get("search") || ""
+  );
+  const appliedSearchRef = React.useRef(searchParams.get("search") || "");
 
   const { handle_refresh_orders_req, handle_refresh_orders_details_req, handle_get_all_orders_req } = HandleApiRequest();
 
@@ -90,9 +106,21 @@ const NewOrder: React.FC = () => {
     };
   };
 
+  // Keep the URL in sync with the active filters/search/page so the listing
+  // state can be restored when returning here (e.g. from order details).
+  const syncUrlParams = () => {
+    const params: Record<string, string> = {};
+    if (page > 1) params.page = String(page);
+    if (selectedStatus) params.status = selectedStatus;
+    if (selectedDate !== "Today") params.date = selectedDate;
+    if (customDate) params.customDate = customDate;
+    if (appliedSearchRef.current) params.search = appliedSearchRef.current;
+    setSearchParams(params, { replace: true });
+  };
+
   const fetchAllOrders = async () => {
     try {
-
+      syncUrlParams();
 
       // Prepare filter data
       const filterData: any = {

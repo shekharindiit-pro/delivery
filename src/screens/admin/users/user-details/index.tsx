@@ -1,5 +1,6 @@
 import React from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
+import { Icon } from "@iconify/react";
 import DataTable from "react-data-table-component";
 import { IMAGES } from "@/contants/images";
 import { ICONS } from "@/contants/icons";
@@ -649,11 +650,21 @@ const UserDetails: React.FC = () => {
     <div className="flex flex-col gap-6">
       {/* Page heading */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div>
-          <div className="text-[24px] font-bold text-[#070f1b] leading-[30px]">
-            User Overview
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label="Go back"
+            className="w-9 h-9 shrink-0 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center hover:bg-[#f8f8fa]"
+          >
+            <Icon icon="mdi:arrow-left" className="text-[20px] text-[#070f1b]" />
+          </button>
+          <div>
+            <div className="text-[24px] font-bold text-[#070f1b] leading-[30px]">
+              User Overview
+            </div>
+            <div className="text-[14px] text-[#888889]">Manage user details</div>
           </div>
-          <div className="text-[14px] text-[#888889]">Manage user details</div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center">

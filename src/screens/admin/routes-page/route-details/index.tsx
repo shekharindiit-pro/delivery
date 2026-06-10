@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import DataTable from "react-data-table-component";
 import { Icon } from "@iconify/react";
 import { IMAGES } from "@/contants/images";
@@ -93,11 +93,16 @@ const deriveRouteStatus = (pct: number, deliveredAll: boolean): RouteStatus => {
 const RouteDetailsScreen: React.FC = () => {
   const navigate = useNavigate();
   const { driverId } = useParams<{ driverId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [deliveryFilter, setDeliveryFilter] =
-    React.useState<OrderDeliveryStatusFilter>("All");
+    React.useState<OrderDeliveryStatusFilter>(
+      () => (searchParams.get("status") as OrderDeliveryStatusFilter) || "All"
+    );
   const [serviceTypeFilter, setServiceTypeFilter] =
-    React.useState<ServiceTypeFilter>("All");
+    React.useState<ServiceTypeFilter>(
+      () => (searchParams.get("serviceType") as ServiceTypeFilter) || "All"
+    );
   const [loading, setLoading] = React.useState(true);
   const [driver, setDriver] = React.useState<any>(null);
   const [orders, setOrders] = React.useState<any[]>([]);
@@ -156,6 +161,15 @@ const RouteDetailsScreen: React.FC = () => {
   React.useEffect(() => {
     fetchDriver();
   }, [fetchDriver]);
+
+  // Keep the URL in sync with the active filters so they stay applied when
+  // returning here (e.g. via the back button from an order's details).
+  React.useEffect(() => {
+    const params: Record<string, string> = {};
+    if (deliveryFilter !== "All") params.status = deliveryFilter;
+    if (serviceTypeFilter !== "All") params.serviceType = serviceTypeFilter;
+    setSearchParams(params, { replace: true });
+  }, [deliveryFilter, serviceTypeFilter, setSearchParams]);
 
   const orderRows = React.useMemo<OrderRow[]>(() => {
     return orders
@@ -341,12 +355,22 @@ const RouteDetailsScreen: React.FC = () => {
   return (
     <div className="flex flex-col gap-6">
       {/* Page heading */}
-      <div>
-        <div className="text-[20px] sm:text-[24px] font-bold text-[#070f1b] leading-[30px]">
-          Route Detailed Overview
-        </div>
-        <div className="text-[12px] sm:text-[14px] text-[#888889]">
-          Monitor and manage all delivery routes
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          aria-label="Go back"
+          className="w-9 h-9 shrink-0 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center hover:bg-[#f8f8fa]"
+        >
+          <Icon icon="mdi:arrow-left" className="text-[20px] text-[#070f1b]" />
+        </button>
+        <div>
+          <div className="text-[20px] sm:text-[24px] font-bold text-[#070f1b] leading-[30px]">
+            Route Detailed Overview
+          </div>
+          <div className="text-[12px] sm:text-[14px] text-[#888889]">
+            Monitor and manage all delivery routes
+          </div>
         </div>
       </div>
 

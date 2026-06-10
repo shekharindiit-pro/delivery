@@ -4,7 +4,7 @@ import { IMAGES } from "@/contants/images";
 import { ICONS } from "@/contants/icons";
 import { RoutesFiltersPopover } from "@/components/ui/filters-popover";
 import { Icon } from "@iconify/react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { StatsCardsGrid } from "@/components/StatsCardsGrid";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
 import { Sentry } from "react-activity";
@@ -34,15 +34,26 @@ const statusStyle: Record<RouteStatus, { bg: string; text: string }> = {
 };
 
 const RoutesScreen: React.FC = () => {
-  const [filter, setFilter] = React.useState<StatusFilter>("All");
-  const [dateFilter, setDateFilter] = React.useState<DateFilter>("Today");
-  const [customDate, setCustomDate] = React.useState<string>("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [filter, setFilter] = React.useState<StatusFilter>(
+    () => (searchParams.get("status") as StatusFilter) || "All"
+  );
+  const [dateFilter, setDateFilter] = React.useState<DateFilter>(
+    () => (searchParams.get("date") as DateFilter) || "Today"
+  );
+  const [customDate, setCustomDate] = React.useState<string>(
+    () => searchParams.get("customDate") || ""
+  );
   const [sitesOpen, setSitesOpen] = React.useState(false);
   const sitesRef = React.useRef<HTMLDivElement | null>(null);
-  const [selectedSites, setSelectedSites] = React.useState<string[]>([]);
+  const [selectedSites, setSelectedSites] = React.useState<string[]>(
+    () => searchParams.getAll("sites")
+  );
   const navigate = useNavigate();
-  const [search, setSearch] = React.useState("");
-  const appliedSearchRef = React.useRef("");
+  const [search, setSearch] = React.useState(
+    () => searchParams.get("search") || ""
+  );
+  const appliedSearchRef = React.useRef(searchParams.get("search") || "");
   const [searching, setSearching] = React.useState(false);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [routes, setRoutes] = React.useState<RouteRow[]>([]);
@@ -55,26 +66,39 @@ const RoutesScreen: React.FC = () => {
   const [loading, setLoading] = React.useState(true);
   const [tableLoading, setTableLoading] = React.useState(false);
   const initialDoneRef = React.useRef(false);
-  const [loadingMore, setLoadingMore] = React.useState(false);
   const PER_PAGE = 10;
-  const [page, setPage] = React.useState(1);
-  const [hasMore, setHasMore] = React.useState(false);
+  const [page, setPage] = React.useState(
+    () => Number(searchParams.get("page")) || 1
+  );
   const [totalRoutes, setTotalRoutes] = React.useState(0);
 
   const { handle_get_driver_routes_req } = HandleApiRequest();
 
+  // Keep the URL in sync with the active filters/search so they stay applied
+  // when returning to this listing (e.g. via the back button from route details).
+  const syncUrlParams = React.useCallback(() => {
+    const params = new URLSearchParams();
+    if (filter !== "All") params.set("status", filter);
+    if (dateFilter !== "Today") params.set("date", dateFilter);
+    if (customDate) params.set("customDate", customDate);
+    selectedSites.forEach((s) => params.append("sites", s));
+    if (appliedSearchRef.current) params.set("search", appliedSearchRef.current);
+    if (page > 1) params.set("page", String(page));
+    setSearchParams(params, { replace: true });
+  }, [filter, dateFilter, customDate, selectedSites, page, setSearchParams]);
+
   const fetchRoutes = React.useCallback(
-    async (pageToLoad = 1, loadMore = false, searchMode = false) => {
+    async (searchMode = false) => {
       const isInitial = !initialDoneRef.current;
+      syncUrlParams();
       try {
-        if (loadMore) setLoadingMore(true);
-        else if (searchMode) setSearching(true);
+        if (searchMode) setSearching(true);
         else if (!initialDoneRef.current) setLoading(true); // full-page only on first load
-        else setTableLoading(true); // filter/date/site change → table loader only
+        else setTableLoading(true); // filter/date/site/page change → table loader only
 
         const payload: any = {
           status: filter,
-          page: pageToLoad,
+          page,
           perPage: PER_PAGE,
           search: appliedSearchRef.current,
           sites: selectedSites,
@@ -101,7 +125,7 @@ const RoutesScreen: React.FC = () => {
             location: r.location,
             status: r.status as RouteStatus,
           }));
-          setRoutes((prev) => (loadMore ? [...prev, ...apiRoutes] : apiRoutes));
+          setRoutes(apiRoutes);
           // Overview totals only on first load — they must NOT change with filters
           if (isInitial) {
             setServerTotals(
@@ -113,39 +137,36 @@ const RoutesScreen: React.FC = () => {
           }
           const pg = response.body?.pagination;
           if (pg) {
-            setHasMore(!!pg.hasMore);
             setTotalRoutes(pg.totalRoutes || 0);
-            setPage(pg.currentPage || pageToLoad);
           }
-        } else if (!loadMore) {
+        } else {
           setRoutes([]);
         }
       } catch (err) {
         console.error("Error fetching driver routes:", err);
-        if (!loadMore) setRoutes([]);
+        setRoutes([]);
       } finally {
         initialDoneRef.current = true;
         setLoading(false);
         setTableLoading(false);
-        setLoadingMore(false);
         setSearching(false);
       }
     },
-    [filter, dateFilter, customDate, selectedSites]
+    [filter, dateFilter, customDate, selectedSites, page, syncUrlParams]
   );
 
   React.useEffect(() => {
-    fetchRoutes(1, false);
+    fetchRoutes();
   }, [fetchRoutes]);
-
-  const loadMore = () => {
-    if (!loadingMore && hasMore) fetchRoutes(page + 1, true);
-  };
 
   // Trigger search on icon click / Enter — localized loader on the search button
   const applySearch = () => {
     appliedSearchRef.current = search.trim();
-    fetchRoutes(1, false, true);
+    if (page !== 1) {
+      setPage(1); // triggers the fetch effect
+    } else {
+      fetchRoutes(true);
+    }
   };
 
   React.useEffect(() => {
@@ -170,6 +191,12 @@ const RoutesScreen: React.FC = () => {
 
   // Routes are already filtered (status/date/site/search) and paginated by the backend
   const filteredRoutes = routes;
+
+  // Page-based pagination (server-side, like /admin/new-order)
+  const totalPages = Math.max(1, Math.ceil(totalRoutes / PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = totalRoutes === 0 ? -1 : (safePage - 1) * PER_PAGE;
+  const endIdx = Math.min(startIdx + routes.length, totalRoutes);
 
   const siteLabel = React.useMemo(() => {
     if (selectedSites.length === 0) return "All";
@@ -388,6 +415,7 @@ const RoutesScreen: React.FC = () => {
                       type="button"
                       role="menuitem"
                       onClick={() => {
+                        setPage(1);
                         if (isAll) {
                           setSelectedSites([]);
                           return;
@@ -511,6 +539,7 @@ const RoutesScreen: React.FC = () => {
                 statusValue={filter}
                 dateValue={dateFilter}
                 onApply={({ status, date, customDate: cd }) => {
+                  setPage(1);
                   setFilter(status as StatusFilter);
                   setDateFilter(date as DateFilter);
                   setCustomDate(cd);
@@ -538,7 +567,7 @@ const RoutesScreen: React.FC = () => {
               <span className="text-[12px] text-[#888889]">Status:</span>
               <span className="text-[12px] font-medium text-[#070f1b]">{filter}</span>
               <button
-                onClick={() => setFilter("All")}
+                onClick={() => { setPage(1); setFilter("All"); }}
                 className="ml-1 text-[#888889] hover:text-[#f04949]"
               >
                 <Icon icon="mdi:close" className="text-[14px]" />
@@ -559,6 +588,7 @@ const RoutesScreen: React.FC = () => {
             {dateFilter !== "Today" && (
               <button
                 onClick={() => {
+                  setPage(1);
                   setDateFilter("Today");
                   setCustomDate("");
                 }}
@@ -575,7 +605,7 @@ const RoutesScreen: React.FC = () => {
                 {selectedSites.length === 1 ? selectedSites[0] : `${selectedSites.length} sites`}
               </span>
               <button
-                onClick={() => setSelectedSites([])}
+                onClick={() => { setPage(1); setSelectedSites([]); }}
                 className="ml-1 text-[#888889] hover:text-[#f04949]"
               >
                 <Icon icon="mdi:close" className="text-[14px]" />
@@ -585,6 +615,7 @@ const RoutesScreen: React.FC = () => {
           {(filter !== "All" || dateFilter !== "Today" || selectedSites.length > 0) && (
             <button
               onClick={() => {
+                setPage(1);
                 setFilter("All");
                 setDateFilter("Today");
                 setCustomDate("");
@@ -708,28 +739,35 @@ const RoutesScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Load More (hidden while the table loader is running) */}
-        {routes.length > 0 && !tableLoading && !searching && (
-          <div className="mt-4 flex flex-col items-center gap-2">
-            <div className="w-full text-right text-[12px] text-[#888889] italic">
-              Showing {filteredRoutes.length} of {totalRoutes}
-            </div>
-            {hasMore && (
-              <button
-                type="button"
-                onClick={loadMore}
-                disabled={loadingMore}
-                className="h-[44px] px-6 rounded-[12px] border border-[#eff1f8] bg-[#F8F8FA] text-[14px] font-medium text-[#0882df] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Icon
-                  icon="mdi:reload"
-                  className={`text-[18px] ${loadingMore ? "animate-spin" : ""}`}
-                />
-                {loadingMore ? "Loading..." : "Load More"}
-              </button>
-            )}
+        {/* Footer pagination */}
+        <div className="mt-4 flex items-center justify-between">
+          <div className="text-[14px] text-[#070f1b] italic">
+            {totalRoutes === 0
+              ? "Showing 0-0 of 0"
+              : `Showing ${startIdx + 1}-${endIdx} of ${totalRoutes}`}
           </div>
-        )}
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={safePage === 1 || tableLoading}
+              className="w-9 h-9 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center disabled:opacity-50"
+              aria-label="Previous page"
+            >
+              <Icon icon="mdi:chevron-left" className="text-[20px] text-[#070f1b]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage === totalPages || tableLoading}
+              className="w-9 h-9 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center disabled:opacity-50"
+              aria-label="Next page"
+            >
+              <Icon icon="mdi:chevron-right" className="text-[20px] text-[#070f1b]" />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import React from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import DataTable from "react-data-table-component";
 import { Icon } from "@iconify/react";
 import { Sheet, SheetContent, SheetOverlay } from "@/components/ui/sheet";
@@ -128,6 +128,7 @@ const getStepsFromStatus = (orderStatus: string): Array<{ key: StepKey; done: bo
 
 const OrderDetailsScreen: React.FC = () => {
   const { orderId } = useParams();
+  const navigate = useNavigate();
   const [addEventOpen, setAddEventOpen] = React.useState(false);
   const [eventDetails, setEventDetails] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -478,12 +479,25 @@ const OrderDetailsScreen: React.FC = () => {
         <div className="flex flex-col gap-6">
           {/* Header row */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <div className="text-[18px] sm:text-[20px] font-bold text-[#070f1b]">
-                Order Detailed Overview
-              </div>
-              <div className="text-[12px] sm:text-[14px] text-[#888889]">
-                Manage order details informations
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                aria-label="Go back"
+                className="w-9 h-9 shrink-0 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center hover:bg-[#f8f8fa]"
+              >
+                <Icon
+                  icon="mdi:arrow-left"
+                  className="text-[20px] text-[#070f1b]"
+                />
+              </button>
+              <div>
+                <div className="text-[18px] sm:text-[20px] font-bold text-[#070f1b]">
+                  Order Detailed Overview
+                </div>
+                <div className="text-[12px] sm:text-[14px] text-[#888889]">
+                  Manage order details informations
+                </div>
               </div>
             </div>
             {/* <button

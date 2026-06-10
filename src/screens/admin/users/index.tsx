@@ -13,7 +13,7 @@ import { Sentry } from "react-activity";
 import { ICONS } from "@/contants/icons";
 import UserIcon from "@/components/svg-component/UserIcon";
 import { Select } from "@/components/ui/select";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
@@ -156,16 +156,25 @@ const MultiSelect: React.FC<MultiSelectProps> = ({
 };
 
 const Users: React.FC = () => {
-  const [page, setPage] = React.useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [page, setPage] = React.useState(
+    () => Number(searchParams.get("page")) || 1
+  );
   const perPage = 10;
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [filterType, setFilterType] = React.useState<
     "Role" | "Area" | "Site" | null
   >(null);
   const [filterOptionsOpen, setFilterOptionsOpen] = React.useState(false);
-  const [roleFilter, setRoleFilter] = React.useState<string>("All");
-  const [areaFilter, setAreaFilter] = React.useState<string>("All");
-  const [siteFilter, setSiteFilter] = React.useState<string>("All");
+  const [roleFilter, setRoleFilter] = React.useState<string>(
+    () => searchParams.get("role") || "All"
+  );
+  const [areaFilter, setAreaFilter] = React.useState<string>(
+    () => searchParams.get("area") || "All"
+  );
+  const [siteFilter, setSiteFilter] = React.useState<string>(
+    () => searchParams.get("site") || "All"
+  );
   const [addUserOpen, setAddUserOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [menu, setMenu] = React.useState<{
@@ -603,6 +612,17 @@ const Users: React.FC = () => {
     });
   }, [data, roleFilter, areaFilter, siteFilter]);
 
+  // Keep the URL in sync with the active filters/page so they stay applied when
+  // returning to this listing (e.g. via the back button from user details).
+  React.useEffect(() => {
+    const params: Record<string, string> = {};
+    if (roleFilter !== "All") params.role = roleFilter;
+    if (areaFilter !== "All") params.area = areaFilter;
+    if (siteFilter !== "All") params.site = siteFilter;
+    if (page > 1) params.page = String(page);
+    setSearchParams(params, { replace: true });
+  }, [roleFilter, areaFilter, siteFilter, page, setSearchParams]);
+
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / perPage));
   const safePage = Math.min(page, totalPages);
@@ -824,6 +844,84 @@ const Users: React.FC = () => {
                   Add New User
                 </button>
               </div>
+            </div>
+
+            {/* Active Filters Display */}
+            <div className="flex flex-wrap items-center gap-2 p-3 bg-[#f8f8fa] rounded-[10px] border border-[#eff1f8]">
+              <span className="text-[13px] font-medium text-[#070f1b]">
+                Active filters:
+              </span>
+              {roleFilter === "All" &&
+                areaFilter === "All" &&
+                siteFilter === "All" && (
+                  <span className="text-[12px] text-[#888889]">None</span>
+                )}
+              {roleFilter !== "All" && (
+                <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
+                  <span className="text-[12px] text-[#888889]">Role:</span>
+                  <span className="text-[12px] font-medium text-[#070f1b]">
+                    {roleFilter}
+                  </span>
+                  <button
+                    onClick={() => {
+                      setRoleFilter("All");
+                      setPage(1);
+                    }}
+                    className="ml-1 text-[#888889] hover:text-[#f04949]"
+                  >
+                    <Icon icon="mdi:close" className="text-[14px]" />
+                  </button>
+                </div>
+              )}
+              {areaFilter !== "All" && (
+                <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
+                  <span className="text-[12px] text-[#888889]">Area:</span>
+                  <span className="text-[12px] font-medium text-[#070f1b]">
+                    {areaFilter}
+                  </span>
+                  <button
+                    onClick={() => {
+                      setAreaFilter("All");
+                      setPage(1);
+                    }}
+                    className="ml-1 text-[#888889] hover:text-[#f04949]"
+                  >
+                    <Icon icon="mdi:close" className="text-[14px]" />
+                  </button>
+                </div>
+              )}
+              {siteFilter !== "All" && (
+                <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
+                  <span className="text-[12px] text-[#888889]">Site:</span>
+                  <span className="text-[12px] font-medium text-[#070f1b]">
+                    {siteFilter}
+                  </span>
+                  <button
+                    onClick={() => {
+                      setSiteFilter("All");
+                      setPage(1);
+                    }}
+                    className="ml-1 text-[#888889] hover:text-[#f04949]"
+                  >
+                    <Icon icon="mdi:close" className="text-[14px]" />
+                  </button>
+                </div>
+              )}
+              {(roleFilter !== "All" ||
+                areaFilter !== "All" ||
+                siteFilter !== "All") && (
+                <button
+                  onClick={() => {
+                    setRoleFilter("All");
+                    setAreaFilter("All");
+                    setSiteFilter("All");
+                    setPage(1);
+                  }}
+                  className="text-[12px] text-[#f04949] hover:underline"
+                >
+                  Clear all
+                </button>
+              )}
             </div>
 
             {/* Add New User Sheet (Figma 666:3184) */}

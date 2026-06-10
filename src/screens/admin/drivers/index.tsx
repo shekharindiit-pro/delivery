@@ -3,7 +3,7 @@ import DataTable from "react-data-table-component";
 import { Icon } from "@iconify/react";
 import { IMAGES } from "@/contants/images";
 import { ICONS } from "@/contants/icons";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
 import toast from "react-hot-toast";
 import { Sentry } from "react-activity";
@@ -20,9 +20,14 @@ type DriverRow = {
 };
 
 const Drivers: React.FC = () => {
-  const [page, setPage] = React.useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [page, setPage] = React.useState(
+    () => Number(searchParams.get("page")) || 1
+  );
   const perPage = 10;
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = React.useState(
+    () => searchParams.get("search") || ""
+  );
   const [total, setTotal] = React.useState(0);
   const [driversLoading, setDriversLoading] = React.useState(true);
   const [tableLoading, setTableLoading] = React.useState(false);
@@ -51,8 +56,18 @@ const Drivers: React.FC = () => {
     };
   };
 
+  // Keep the URL in sync with the active search/page so they stay applied when
+  // returning to this listing (e.g. via the back button from driver details).
+  const syncUrlParams = (pageArg: number, searchArg: string) => {
+    const params: Record<string, string> = {};
+    if (searchArg) params.search = searchArg;
+    if (pageArg > 1) params.page = String(pageArg);
+    setSearchParams(params, { replace: true });
+  };
+
   const fetchAllDrivers = async (pageArg: number, searchArg: string) => {
     try {
+      syncUrlParams(pageArg, searchArg);
       if (!initialDoneRef.current) setDriversLoading(true); // full-page only on first load
       else setTableLoading(true); // page/search change → table loader only
 
@@ -90,7 +105,7 @@ const Drivers: React.FC = () => {
   };
 
   // Search is applied only on Enter / icon click (not on every keystroke)
-  const appliedSearchRef = React.useRef("");
+  const appliedSearchRef = React.useRef(searchParams.get("search") || "");
 
   // Fetch on mount and whenever the page changes (uses the last applied search)
   React.useEffect(() => {

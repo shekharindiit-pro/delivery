@@ -383,13 +383,23 @@ const DriverDetails: React.FC = () => {
   return (
     <div className="flex flex-col gap-4">
       {/* Header */}
-      <div className="flex flex-col gap-1">
-        <div className="text-[20px] font-bold text-[#070f1b]">
-          Driver Detailed Overview
-        </div>
-        <div className="text-[14px] text-[#888889]">
-          Complete overview of driver performance, current route status, and
-          operational activity.
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          aria-label="Go back"
+          className="w-9 h-9 shrink-0 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center hover:bg-[#f8f8fa]"
+        >
+          <Icon icon="mdi:arrow-left" className="text-[20px] text-[#070f1b]" />
+        </button>
+        <div className="flex flex-col gap-1">
+          <div className="text-[20px] font-bold text-[#070f1b]">
+            Driver Detailed Overview
+          </div>
+          <div className="text-[14px] text-[#888889]">
+            Complete overview of driver performance, current route status, and
+            operational activity.
+          </div>
         </div>
       </div>
 
