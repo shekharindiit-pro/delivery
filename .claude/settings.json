@@ -1,7 +1,8 @@
 {
   "permissions": {
     "additionalDirectories": [
-      "/Users/indiit/Documents/vishal/vishal/delivery-backend/models"
+      "/Users/indiit/Documents/vishal/vishal/delivery-backend/models",
+      "/Users/indiit/Documents/vishal/vishal/delivery-backend/controller"
     ]
   }
 }

@@ -1,4 +1,5 @@
 import React from "react";
+import { Sentry } from "react-activity";
 
 export interface StatsCardProps {
   label: string;
@@ -9,6 +10,8 @@ export interface StatsCardProps {
   labelClassName?: string;
   valueClassName?: string;
   className?: string;
+  /** When true, shows a spinner instead of the value (while data loads). */
+  loading?: boolean;
 }
 
 /**
@@ -33,6 +36,7 @@ export const StatsCard: React.FC<StatsCardProps> = ({
   labelClassName = "",
   valueClassName = "",
   className = "",
+  loading = false,
 }) => {
   return (
     <div
@@ -48,14 +52,20 @@ export const StatsCard: React.FC<StatsCardProps> = ({
           >
             {label}
           </p>
-          <p
-            className={[
-              "text-[20px] sm:text-[24px] font-bold text-[#070f1b] leading-[24px] break-words",
-              valueClassName,
-            ].join(" ")}
-          >
-            {typeof value === "number" ? value.toLocaleString() : value}
-          </p>
+          {loading ? (
+            <span className="flex items-center h-[24px]">
+              <Sentry color="#2b5aac" size={16} speed={1} animating={true} />
+            </span>
+          ) : (
+            <p
+              className={[
+                "text-[20px] sm:text-[24px] font-bold text-[#070f1b] leading-[24px] break-words",
+                valueClassName,
+              ].join(" ")}
+            >
+              {typeof value === "number" ? value.toLocaleString() : value}
+            </p>
+          )}
         </div>
         <div
           className="rounded-[16px] p-2 sm:p-3 shrink-0"

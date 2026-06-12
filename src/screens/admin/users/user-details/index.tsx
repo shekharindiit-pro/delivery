@@ -30,6 +30,10 @@ type SiteRow = {
   profit: string;
 };
 
+// Format a number as USD with thousands separators, e.g. 18400 -> "$18,400"
+const formatCurrency = (amount: number | null | undefined): string =>
+  `$${Math.round(Number(amount) || 0).toLocaleString("en-US")}`;
+
 const UserDetails: React.FC = () => {
   const { userId } = useParams();
   const location = useLocation();
@@ -42,6 +46,24 @@ const UserDetails: React.FC = () => {
   const [roleOptions, setRoleOptions] = React.useState<Array<{ value: string; label: string }>>([]);
   const [regionOptions, setRegionOptions] = React.useState<Array<{ value: string; label: string }>>([]);
   const [siteOptions, setSiteOptions] = React.useState<Array<{ value: string; label: string }>>([]);
+  // Real per-site profit (by delivery-state match), keyed by lowercased site name.
+  const [siteProfitByName, setSiteProfitByName] = React.useState<Record<string, number>>({});
+  // Full per-site data (with order stats) used to build the assigned-sites table.
+  type SiteData = {
+    id: string;
+    name: string;
+    state: string;
+    area: string;
+    profit: number;
+    stats: {
+      profit: number;
+      totalOrders: number;
+      delivered: number;
+      pending: number;
+      totalRoutes: number;
+    };
+  };
+  const [sitesData, setSitesData] = React.useState<SiteData[]>([]);
   const [profileImage, setProfileImage] = React.useState<string>("");
   const [profileImageFile, setProfileImageFile] = React.useState<File | null>(null);
   const [statusConfirmOpen, setStatusConfirmOpen] = React.useState(false);
@@ -134,6 +156,31 @@ const UserDetails: React.FC = () => {
             value: site._id || site.name,
             label: site.name
           })));
+          // Capture real per-site profit, keyed by lowercased site name.
+          const profitMap: Record<string, number> = {};
+          response.body.sites.forEach((site: any) => {
+            const key = String(site.name || "").trim().toLowerCase();
+            if (key) profitMap[key] = Number(site.profit) || 0;
+          });
+          setSiteProfitByName(profitMap);
+
+          // Capture full per-site data (with order stats) for the assigned-sites table.
+          setSitesData(
+            response.body.sites.map((site: any) => ({
+              id: String(site._id || site.name),
+              name: site.name || "",
+              state: site.state || "",
+              area: site.area?._id || site.area || "",
+              profit: Number(site.profit) || 0,
+              stats: site.stats || {
+                profit: 0,
+                totalOrders: 0,
+                delivered: 0,
+                pending: 0,
+                totalRoutes: 0,
+              },
+            }))
+          );
         }
       }
     } catch (error) {
@@ -188,6 +235,7 @@ const UserDetails: React.FC = () => {
     phone: string;
     area: UserArea;
     site?: string;
+    siteIds?: string[];
     avatar: string;
   };
 
@@ -200,6 +248,7 @@ const UserDetails: React.FC = () => {
     role: string;
     areas: string;
     site?: string;
+    siteIds?: string[];
     score?: string;
     profit?: string;
     status?: string;
@@ -220,6 +269,7 @@ const UserDetails: React.FC = () => {
       phone: stateUser.contact,
       area,
       site: stateUser.site,
+      siteIds: stateUser.siteIds,
       status: stateUser.status,
       avatar: stateUser.avatar,
     };
@@ -555,6 +605,26 @@ const UserDetails: React.FC = () => {
   );
 
   const sites = React.useMemo<SiteRow[]>(() => {
+    // Primary path: show the sites actually assigned to this user, with real
+    // order-derived data (matched by delivery state on the backend).
+    const assignedIds = user.siteIds || [];
+    if (sitesData.length && assignedIds.length) {
+      const idSet = new Set(assignedIds.map((id) => String(id)));
+      return sitesData
+        .filter((s) => idSet.has(String(s.id)))
+        .map((s) => ({
+          siteName: s.name,
+          totalOrders: String(s.stats.totalOrders),
+          totalRoutes: String(s.stats.totalRoutes),
+          delivered: String(s.stats.delivered),
+          pending: String(s.stats.pending),
+          ddsOptional: "-",
+          score: "-",
+          profit: formatCurrency(s.profit),
+        }));
+    }
+
+    // Fallback (e.g. opened directly without list state): mock rows, real profit.
     const toRow = (s: SiteRow & { area: UserArea }): SiteRow => ({
       siteName: s.siteName,
       totalOrders: s.totalOrders,
@@ -563,7 +633,7 @@ const UserDetails: React.FC = () => {
       pending: s.pending,
       ddsOptional: s.ddsOptional,
       score: s.score,
-      profit: s.profit,
+      profit: formatCurrency(siteProfitByName[s.siteName.trim().toLowerCase()] ?? 0),
     });
 
     // VP sees everything
@@ -581,7 +651,21 @@ const UserDetails: React.FC = () => {
 
     // Area manager sees their area sites
     return allSites.filter((s) => s.area === user.area).map(toRow);
-  }, [allSites, user.area, user.role, user.site]);
+  }, [sitesData, user.siteIds, allSites, user.area, user.role, user.site, siteProfitByName]);
+
+  // Names of the sites actually assigned to this user (for the profile header).
+  const assignedSiteNames = React.useMemo(() => {
+    const ids = user.siteIds || [];
+    if (sitesData.length && ids.length) {
+      const idSet = new Set(ids.map((id) => String(id)));
+      const names = sitesData
+        .filter((s) => idSet.has(String(s.id)))
+        .map((s) => s.name)
+        .filter(Boolean);
+      if (names.length) return names.join(", ");
+    }
+    return user.site && user.site !== "N/A" ? user.site : "";
+  }, [sitesData, user.siteIds, user.site]);
 
   const columns = React.useMemo(
     () => [
@@ -617,12 +701,6 @@ const UserDetails: React.FC = () => {
         selector: (row: SiteRow) => row.pending,
         sortable: false,
         minWidth: "120px",
-      },
-      {
-        name: "DDS (Optional)",
-        selector: (row: SiteRow) => row.ddsOptional,
-        sortable: false,
-        minWidth: "140px",
       },
       {
         name: "Score",
@@ -743,13 +821,15 @@ const UserDetails: React.FC = () => {
               </div>
             </div>
 
-            <div className="mt-2 flex items-center gap-2 text-[12px] text-white/90">
-              <LocationIcon fill="#FFFFFF" />
-              <span>
-                Assigned Area:{" "}
-                <span className="font-semibold">{user.area}</span>
-              </span>
-            </div>
+            {assignedSiteNames && (
+              <div className="mt-2 flex items-start gap-2 text-[12px] text-white/90">
+                <LocationIcon fill="#FFFFFF" />
+                <span>
+                  Assigned Sites:{" "}
+                  <span className="font-semibold">{assignedSiteNames}</span>
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -780,7 +860,6 @@ const UserDetails: React.FC = () => {
                 ["Total Routes", s.totalRoutes],
                 ["Delivered", s.delivered],
                 ["Pending", s.pending],
-                ["DDS Optional", s.ddsOptional],
                 ["Score", s.score],
                 ["Profit", s.profit],
               ].map(([label, value]) => (

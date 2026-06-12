@@ -207,13 +207,7 @@ const Drivers: React.FC = () => {
   );
 
   return (
-    <>
-      {driversLoading ? (
-        <div className="loaderdiv">
-          <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -253,12 +247,12 @@ const Drivers: React.FC = () => {
 
       {/* Mobile list */}
       <div className="md:hidden flex flex-col gap-3">
-        {tableLoading && (
+        {(driversLoading || tableLoading) && (
           <div className="py-8 flex items-center justify-center">
             <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
           </div>
         )}
-        {!tableLoading && pagedData.map((row) => (
+        {!(driversLoading || tableLoading) && pagedData.map((row) => (
           <div
             key={row.id}
             className="bg-white border border-[#eff1f8] rounded-[14px] p-4"
@@ -318,7 +312,7 @@ const Drivers: React.FC = () => {
           </div>
         ))}
 
-        {pagedData.length === 0 && (
+        {!(driversLoading || tableLoading) && pagedData.length === 0 && (
           <div className="bg-white border border-[#eff1f8] rounded-[14px] p-6 text-center text-[#888889]">
             No drivers found
           </div>
@@ -332,7 +326,7 @@ const Drivers: React.FC = () => {
             columns={columns}
             data={pagedData}
             responsive
-            progressPending={tableLoading}
+            progressPending={driversLoading || tableLoading}
             progressComponent={
               <div className="py-10 flex items-center justify-center">
                 <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
@@ -391,8 +385,6 @@ const Drivers: React.FC = () => {
         </div>
         </div>
       </div>
-      )}
-    </>
   );
 };
 

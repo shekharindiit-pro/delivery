@@ -249,7 +249,7 @@ export const RouteDetailsFiltersPopover: React.FC<{
   );
 };
 
-export type UsersFilterMenuItem = "Role" | "Area" | "Site";
+export type UsersFilterMenuItem = "Role" | "Site";
 
 export const UsersFiltersPopover: React.FC<{
   open: boolean;
@@ -263,7 +263,7 @@ export const UsersFiltersPopover: React.FC<{
       className="sm:w-[180px]"
     >
       <div className="p-4 sm:p-5 flex flex-col gap-4 sm:gap-6 text-[14px] sm:text-[16px] text-[#070f1b]">
-        {(["Role", "Area", "Site"] as const).map((opt) => (
+        {(["Role", "Site"] as const).map((opt) => (
           <button
             key={opt}
             type="button"

@@ -11,6 +11,8 @@ export interface StatsCardsGridProps {
   };
   className?: string;
   containerClassName?: string;
+  /** When true, every card shows a spinner instead of its value (while data loads). */
+  loading?: boolean;
 }
 
 /**
@@ -46,6 +48,7 @@ export const StatsCardsGrid: React.FC<StatsCardsGridProps> = ({
   },
   className = "",
   containerClassName = "",
+  loading = false,
 }) => {
   // Map column numbers to Tailwind grid classes (using full class names for Tailwind JIT)
   const getMobileCols = (cols?: number): string => {
@@ -118,7 +121,7 @@ export const StatsCardsGrid: React.FC<StatsCardsGridProps> = ({
     >
       <div className={gridClasses}>
         {cards.map((card, index) => (
-          <StatsCard key={index} {...card} />
+          <StatsCard key={index} {...card} loading={loading || card.loading} />
         ))}
       </div>
     </div>

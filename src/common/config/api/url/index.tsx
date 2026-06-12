@@ -19,6 +19,7 @@ const GET_ALL_DRIVERS = base + "admin/get-all-drivers";
 const GET_DRIVER_BY_ID = base + "admin/get-driver-by-id";
 const GET_DRIVER_ROUTES = base + "admin/get-driver-routes";
 const GET_DASHBOARD_ROUTES = base + "admin/get-dashboard-routes";
+const GET_REPORTS_TREND = base + "admin/get-reports-trend";
 
 export {
   USER_LOGIN_URL,
@@ -39,5 +40,6 @@ export {
   GET_ALL_DRIVERS,
   GET_DRIVER_BY_ID,
   GET_DRIVER_ROUTES,
-  GET_DASHBOARD_ROUTES
+  GET_DASHBOARD_ROUTES,
+  GET_REPORTS_TREND
 };

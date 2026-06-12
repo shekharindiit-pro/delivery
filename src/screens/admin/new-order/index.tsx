@@ -75,6 +75,10 @@ const NewOrder: React.FC = () => {
     () => searchParams.get("search") || ""
   );
   const appliedSearchRef = React.useRef(searchParams.get("search") || "");
+  // Applied search keyword (for the active-filters chip).
+  const [appliedSearch, setAppliedSearch] = React.useState(
+    () => searchParams.get("search") || ""
+  );
 
   const { handle_refresh_orders_req, handle_refresh_orders_details_req, handle_get_all_orders_req } = HandleApiRequest();
 
@@ -197,8 +201,22 @@ const NewOrder: React.FC = () => {
   // Search by Order ID — applied on Enter / icon click only
   const applySearch = () => {
     appliedSearchRef.current = search.trim();
+    setAppliedSearch(search.trim());
     if (page !== 1) {
       setPage(1); // triggers the effect above
+    } else {
+      setPageLoadingFilter(true);
+      fetchAllOrders();
+    }
+  };
+
+  // Clear the applied search (from the active-filters chip).
+  const clearSearch = () => {
+    setSearch("");
+    appliedSearchRef.current = "";
+    setAppliedSearch("");
+    if (page !== 1) {
+      setPage(1);
     } else {
       setPageLoadingFilter(true);
       fetchAllOrders();
@@ -327,12 +345,6 @@ const NewOrder: React.FC = () => {
   );
 
   return (
-    <>
-      {ordersLoading ? (
-        <div className="loaderdiv">
-          <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
-        </div>
-      ) : (
         <div className="flex flex-col gap-4">
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-1">
@@ -382,7 +394,7 @@ const NewOrder: React.FC = () => {
                   Get New Orders
                 </span>
               </button>
-              {/*
+              
               <button
                 type="button"
                 onClick={onRefreshOrdersDetails}
@@ -397,7 +409,7 @@ const NewOrder: React.FC = () => {
                   Refresh Orders Status
                 </span>
               </button>
-              */}
+              
               <div className="relative">
                 <button
                   type="button"
@@ -432,9 +444,22 @@ const NewOrder: React.FC = () => {
             </div>
           </div>
 
-          {/* Active Filters Display */}
+          {/* Active Filters Display — only when a non-default filter is applied */}
+          {(selectedStatus || selectedDate !== "Today" || appliedSearch) && (
           <div className="flex flex-wrap items-center gap-2 p-3 bg-[#f8f8fa] rounded-[10px] border border-[#eff1f8]">
             <span className="text-[13px] font-medium text-[#070f1b]">Active filters:</span>
+            {appliedSearch && (
+              <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
+                <span className="text-[12px] text-[#888889]">Search:</span>
+                <span className="text-[12px] font-medium text-[#070f1b]">{appliedSearch}</span>
+                <button
+                  onClick={clearSearch}
+                  className="ml-1 text-[#888889] hover:text-[#f04949]"
+                >
+                  <Icon icon="mdi:close" className="text-[14px]" />
+                </button>
+              </div>
+            )}
             {selectedStatus && (
               <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
                 <span className="text-[12px] text-[#888889]">Status:</span>
@@ -471,12 +496,24 @@ const NewOrder: React.FC = () => {
                 </button>
               )}
             </div>
-            {(selectedStatus || selectedDate !== "Today") && (
+            {(selectedStatus || selectedDate !== "Today" || appliedSearch) && (
               <button
                 onClick={() => {
+                  const hadFilters = selectedStatus || selectedDate !== "Today";
                   setSelectedStatus(null);
                   setSelectedDate("Today");
                   setCustomDate("");
+                  setSearch("");
+                  appliedSearchRef.current = "";
+                  setAppliedSearch("");
+                  // If only the search was active, the filter effect won't fire — fetch directly.
+                  if (!hadFilters) {
+                    if (page !== 1) setPage(1);
+                    else {
+                      setPageLoadingFilter(true);
+                      fetchAllOrders();
+                    }
+                  }
                 }}
                 className="text-[12px] text-[#f04949] hover:underline"
               >
@@ -484,15 +521,20 @@ const NewOrder: React.FC = () => {
               </button>
             )}
           </div>
+          )}
 
           {/* Desktop table */}
           <div className="hidden md:block border border-[#eff1f8] rounded-[14px] overflow-hidden bg-white">
-            {refreshLoading || refreshDetailsLoading || pageLoadingFilter ? (
+            {refreshLoading || refreshDetailsLoading ? (
               <div className="flex items-center justify-center py-8">
                 <div className="flex items-center gap-2 text-[14px] text-[#888889]">
                   <Loader />
                   <span>{refreshLoading ? 'Refreshing orders...' : 'Refreshing order details...'}</span>
                 </div>
+              </div>
+            ) : ordersLoading || pageLoadingFilter ? (
+              <div className="flex items-center justify-center py-10">
+                <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
               </div>
             ) : (
               <div className="overflow-x-auto -webkit-overflow-scrolling-touch">
@@ -524,6 +566,10 @@ const NewOrder: React.FC = () => {
               <div className="bg-white border border-[#eff1f8] rounded-[14px] p-8 flex items-center justify-center gap-2 text-[14px] text-[#888889]">
                 <Loader />
                 <span>{refreshLoading ? 'Refreshing orders...' : 'Refreshing order details...'}</span>
+              </div>
+            ) : ordersLoading || pageLoadingFilter ? (
+              <div className="py-8 flex items-center justify-center">
+                <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
               </div>
             ) : (
               pagedData.map((o) => {
@@ -624,8 +670,6 @@ const NewOrder: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
-    </>
   );
 };
 

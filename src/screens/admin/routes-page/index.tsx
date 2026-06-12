@@ -319,7 +319,7 @@ const RoutesScreen: React.FC = () => {
           if (cities.length === 0)
             return <div className="text-[12px] text-[#888889]">-</div>;
           return (
-            <ul className="text-[12px] text-[#888889] list-disc pl-4 py-2 space-y-0.5 max-h-[88px] overflow-y-auto pr-1">
+            <ul className="text-[12px] text-[#888889] list-none pl-0 py-2 space-y-0.5 max-h-[88px] overflow-y-auto pr-1">
               {cities.map((c, i) => (
                 <li key={i}>{c}</li>
               ))}
@@ -362,14 +362,6 @@ const RoutesScreen: React.FC = () => {
     ],
     [navigate]
   );
-
-  if (loading) {
-    return (
-      <div className="loaderdiv">
-        <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -455,6 +447,7 @@ const RoutesScreen: React.FC = () => {
 
       {/* Stats */}
       <StatsCardsGrid
+        loading={loading}
         cards={[
           {
             label: "Total Routes",
@@ -559,7 +552,8 @@ const RoutesScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Active Filters Display */}
+        {/* Active Filters Display — only when a non-default filter is applied */}
+        {(filter !== "All" || dateFilter !== "Today" || selectedSites.length > 0) && (
         <div className="mt-3 flex flex-wrap items-center gap-2 p-3 bg-[#f8f8fa] rounded-[10px] border border-[#eff1f8]">
           <span className="text-[13px] font-medium text-[#070f1b]">Active filters:</span>
           {filter !== "All" && (
@@ -627,15 +621,16 @@ const RoutesScreen: React.FC = () => {
             </button>
           )}
         </div>
+        )}
 
         {/* Mobile cards */}
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
-          {(tableLoading || searching) && (
+          {(loading || tableLoading || searching) && (
             <div className="py-8 flex items-center justify-center">
               <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
             </div>
           )}
-          {!(tableLoading || searching) && filteredRoutes.map((r) => {
+          {!(loading || tableLoading || searching) && filteredRoutes.map((r) => {
             const s = statusStyle[r.status];
             return (
               <div
@@ -683,7 +678,7 @@ const RoutesScreen: React.FC = () => {
                 </div>
 
                 <div className="mt-3 flex items-start justify-between gap-3 text-[12px] text-[#888889]">
-                  <ul className="list-disc pl-4 space-y-0.5 min-w-0 max-h-[120px] overflow-y-auto pr-1">
+                  <ul className="list-none pl-0 space-y-0.5 min-w-0 max-h-[120px] overflow-y-auto pr-1">
                     {(r.location || "")
                       .split(";")
                       .map((c) => c.trim())
@@ -713,7 +708,7 @@ const RoutesScreen: React.FC = () => {
               columns={columns}
               data={filteredRoutes}
               responsive
-              progressPending={tableLoading || searching}
+              progressPending={loading || tableLoading || searching}
               progressComponent={
                 <div className="py-10 flex items-center justify-center">
                   <Sentry color="#2b5aac" size={32} speed={1} animating={true} />

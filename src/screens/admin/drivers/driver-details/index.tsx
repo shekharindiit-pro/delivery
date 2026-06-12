@@ -12,7 +12,6 @@ import EmailIcon from "@/components/svg-component/EmailIcon";
 import PhoneIcon from "@/components/svg-component/PhoneIcon";
 import CarIcon from "@/components/svg-component/CarIcon";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
-import { Loader } from "@/components";
 import toast from "react-hot-toast";
 import { Sentry } from "react-activity";
 import { IMAGES } from "@/contants/images";
@@ -83,13 +82,20 @@ const DriverDetails: React.FC = () => {
   const stateDriver = (location.state as { driver?: DriverRowFromList } | null)
     ?.driver;
 
+  const PER_PAGE = 10;
+
   const [driverLoading, setDriverLoading] = React.useState(true);
-  const [ordersLoading, setOrdersLoading] = React.useState(false);
+  const [tableLoading, setTableLoading] = React.useState(false);
+  const [searching, setSearching] = React.useState(false);
   const [driverData, setDriverData] = React.useState<DriverProfile | null>(null);
   const [ordersData, setOrdersData] = React.useState<DriverOrderRow[]>([]);
-  const [currentPage, setCurrentPage] = React.useState(1);
-  const [hasMore, setHasMore] = React.useState(true);
+  const [page, setPage] = React.useState(1);
   const [totalOrders, setTotalOrders] = React.useState(0);
+  const initialDoneRef = React.useRef(false);
+  // Server-side search by Order ID (exact match) — `search` is the input value,
+  // `appliedSearchRef` is the term actually sent (committed on the search button / Enter).
+  const [search, setSearch] = React.useState("");
+  const appliedSearchRef = React.useRef("");
   const [statusPopoverOpen, setStatusPopoverOpen] = React.useState(false);
   const [selectedStatus, setSelectedStatus] = React.useState<OrderDeliveryStatusFilter>("All");
 
@@ -137,112 +143,102 @@ const DriverDetails: React.FC = () => {
     };
   };
 
-  const fetchDriverData = async (page = 1, loadMore = false) => {
-    if (!driverId) return;
+  const fetchDriverData = React.useCallback(
+    async (searchMode = false) => {
+      if (!driverId) return;
 
-    try {
-      if (page === 1) {
-        setDriverLoading(true);
-      } else {
-        setOrdersLoading(true);
-      }
+      try {
+        if (searchMode) setSearching(true);
+        else if (!initialDoneRef.current) setDriverLoading(true); // full driver card only on first load
+        else setTableLoading(true); // page/status/search change → orders table loader only
 
-      // Prepare filter data
-      const filterData: any = {
-        id: driverId,
-        page: page,
-        limit: 10
-      };
-
-      // Add status filter
-      if (selectedStatus && selectedStatus !== "All") {
-        const statusMapping = {
-          "Driver Assigned": "DriverAssigned",
-          "Pickup Completed": "PickupCompleted",
-          "Delivery Completed": "DeliveryCompleted",
-          "Scheduled": "Scheduled"
+        // Prepare filter data (server-side pagination + search + status filter)
+        const filterData: any = {
+          id: driverId,
+          page,
+          limit: PER_PAGE,
+          search: appliedSearchRef.current,
         };
-        filterData.status = statusMapping[selectedStatus as keyof typeof statusMapping] || selectedStatus;
-      }
 
-
-      const response = await handle_get_driver_by_id_req(filterData);
-
-      if (response.success && response.body) {
-        const { driver, orders, pagination } = response.body;
-
-        // Set driver data only on first load
-        if (page === 1 && driver) {
-          const transformedDriver = transformDriverData(driver);
-          setDriverData(transformedDriver);
+        // Add status filter
+        if (selectedStatus && selectedStatus !== "All") {
+          const statusMapping = {
+            "Driver Assigned": "DriverAssigned",
+            "Pickup Completed": "PickupCompleted",
+            "Delivery Completed": "DeliveryCompleted",
+            "Scheduled": "Scheduled"
+          };
+          filterData.status = statusMapping[selectedStatus as keyof typeof statusMapping] || selectedStatus;
         }
 
-        if (Array.isArray(orders)) {
-          const transformedOrders = orders.map(transformOrderData);
+        const response = await handle_get_driver_by_id_req(filterData);
 
-          if (loadMore) {
-            // Append to existing orders
-            setOrdersData(prev => [...prev, ...transformedOrders]);
-          } else {
-            // Replace orders
-            setOrdersData(transformedOrders);
+        if (response.success && response.body) {
+          const { driver, orders, pagination } = response.body;
+
+          if (driver) {
+            setDriverData(transformDriverData(driver));
           }
-        }
 
-        // Set pagination info
-        if (pagination) {
-          setHasMore(pagination.hasMore);
-          setTotalOrders(pagination.totalOrders);
-          setCurrentPage(pagination.currentPage);
+          if (Array.isArray(orders)) {
+            setOrdersData(orders.map(transformOrderData));
+          }
+
+          // Set pagination info
+          if (pagination) {
+            setTotalOrders(pagination.totalOrders || 0);
+          }
+        } else {
+          // Fallback to state driver if API fails and it's the first load
+          if (!initialDoneRef.current && stateDriver) {
+            setDriverData({
+              id: stateDriver.id,
+              driverNo: stateDriver.driverNo,
+              name: stateDriver.name,
+              email: 'N/A',
+              phone: 'N/A',
+              vehicleType: stateDriver.vehicleType,
+              status: "Available",
+              avatar: IMAGES.Avatar1
+            });
+          }
+          toast.error(response.message || "Failed to fetch driver data.");
         }
-      } else {
-        // Fallback to state driver if API fails and it's first load
-        if (page === 1 && stateDriver) {
-          setDriverData({
-            id: stateDriver.id,
-            driverNo: stateDriver.driverNo,
-            name: stateDriver.name,
-            email: 'N/A',
-            phone: 'N/A',
-            vehicleType: stateDriver.vehicleType,
-            status: "Available",
-            avatar: IMAGES.Avatar1
-          });
-        }
-        toast.error(response.message || "Failed to fetch driver data.");
+      } catch (error) {
+        toast.error("An error occurred while fetching driver data.");
+      } finally {
+        initialDoneRef.current = true;
+        setDriverLoading(false);
+        setTableLoading(false);
+        setSearching(false);
       }
-    } catch (error) {
-      toast.error("An error occurred while fetching driver data.");
-    } finally {
-      setDriverLoading(false);
-      setOrdersLoading(false);
-    }
-  };
+    },
+    [driverId, page, selectedStatus]
+  );
 
-  // Fetch data on component mount
+  // Fetch on mount and whenever page / status filter changes (uses last applied search)
   React.useEffect(() => {
-    fetchDriverData(1, false);
-  }, [driverId]);
+    fetchDriverData();
+  }, [fetchDriverData]);
 
-  // Refetch when status filter changes
-  React.useEffect(() => {
-    if (driverData) { // Only refetch if driver data is already loaded
-      setCurrentPage(1);
-      fetchDriverData(1, false);
-    }
-  }, [selectedStatus]);
-
-  const loadMoreOrders = () => {
-    if (!ordersLoading && hasMore) {
-      fetchDriverData(currentPage + 1, true);
-    }
+  // Commit the search term and fetch from the server (icon click / Enter).
+  const applySearch = () => {
+    appliedSearchRef.current = search.trim();
+    if (page !== 1) setPage(1); // page change triggers the fetch effect
+    else fetchDriverData(true);
   };
 
   const driver = driverData;
 
-  // Use API data instead of static data (filtering is now done on backend)
+  // Orders are already filtered (status/search) and paginated by the backend.
   const orders = ordersData;
-  const filteredOrders = orders; // No need for frontend filtering as backend handles it
+  const filteredOrders = orders;
+
+  // Page-based pagination metadata (server-side).
+  const totalPages = Math.max(1, Math.ceil(totalOrders / PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = totalOrders === 0 ? -1 : (safePage - 1) * PER_PAGE;
+  const endIdx = Math.min(startIdx + orders.length, totalOrders);
 
   // Calculate stats from actual orders data
   const calculateStats = () => {
@@ -363,23 +359,6 @@ const DriverDetails: React.FC = () => {
     [navigate]
   );
 
-  if (driverLoading) {
-    return (
-      <div className="loaderdiv">
-        <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
-      </div>
-    );
-  }
-
-  if (!driver) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12">
-        <img src={ICONS.information} alt="info" className="w-12 h-12 opacity-70 mb-4" />
-        <p className="text-[16px] text-[#888889]">Driver not found</p>
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-4">
       {/* Header */}
@@ -403,6 +382,17 @@ const DriverDetails: React.FC = () => {
         </div>
       </div>
 
+      {driverLoading ? (
+        <div className="py-16 flex items-center justify-center">
+          <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
+        </div>
+      ) : !driver ? (
+        <div className="flex flex-col items-center justify-center py-12">
+          <img src={ICONS.information} alt="info" className="w-12 h-12 opacity-70 mb-4" />
+          <p className="text-[16px] text-[#888889]">Driver not found</p>
+        </div>
+      ) : (
+        <>
       {/* Driver card */}
       <div className="bg-gradient-to-b from-[#0882df] to-[#0663a8] rounded-[14px] p-6">
         <div className="flex flex-col gap-2">
@@ -457,39 +447,64 @@ const DriverDetails: React.FC = () => {
               </div>
             </div>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setStatusPopoverOpen((v) => !v)}
-                className="h-10 px-[10px] rounded-[10px] bg-[#f8f8fa] border border-black/5 flex items-center gap-2"
-              >
-                <img
-                  src={ICONS.filter}
-                  alt="filter"
-                  className="w-[18px] h-[18px]"
+            <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+              <div className="relative w-full sm:w-[240px]">
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") applySearch();
+                  }}
+                  placeholder="Search by Order ID"
+                  className="w-full h-10 rounded-[10px] border border-black/5 bg-[#f8f8fa] pl-3 pr-11 text-[13px] outline-none focus:border-[#0882df]/40"
                 />
-                <span className="text-[13px] font-medium text-[#888889]">
-                  Status: {selectedStatus}
-                </span>
-              </button>
-              <OrdersStatusPopover
-                open={statusPopoverOpen}
-                onOpenChange={setStatusPopoverOpen}
-                onSelect={(status) => {
-                  setSelectedStatus(status);
-                }}
-              />
+                <button
+                  type="button"
+                  onClick={applySearch}
+                  disabled={searching}
+                  aria-label="Search"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-[8px] flex items-center justify-center hover:bg-black/5 disabled:opacity-50"
+                >
+                  {searching ? (
+                    <Icon icon="mdi:loading" className="text-[18px] text-[#0882df] animate-spin" />
+                  ) : (
+                    <img src={ICONS.search} alt="search" className="w-[18px] h-[18px]" />
+                  )}
+                </button>
+              </div>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setStatusPopoverOpen((v) => !v)}
+                  className="h-10 px-[10px] rounded-[10px] bg-[#f8f8fa] border border-black/5 flex items-center gap-2 w-full sm:w-auto justify-center"
+                >
+                  <img
+                    src={ICONS.filter}
+                    alt="filter"
+                    className="w-[18px] h-[18px]"
+                  />
+                  <span className="text-[13px] font-medium text-[#888889]">
+                    Status: {selectedStatus}
+                  </span>
+                </button>
+                <OrdersStatusPopover
+                  open={statusPopoverOpen}
+                  onOpenChange={setStatusPopoverOpen}
+                  onSelect={(status) => {
+                    setPage(1);
+                    setSelectedStatus(status);
+                  }}
+                />
+              </div>
             </div>
           </div>
 
           {/* Desktop table */}
           <div className="hidden md:block border border-[#eff1f8] rounded-[14px] overflow-hidden">
-            {driverLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <div className="flex items-center gap-2 text-[14px] text-[#888889]">
-                  <Loader />
-                  <span>Loading data...</span>
-                </div>
+            {(tableLoading || searching) ? (
+              <div className="flex items-center justify-center py-10">
+                <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
               </div>
             ) : (
               <DataTable
@@ -515,10 +530,9 @@ const DriverDetails: React.FC = () => {
 
           {/* Mobile cards */}
           <div className="md:hidden flex flex-col gap-3">
-            {driverLoading ? (
-              <div className="bg-white border border-[#eff1f8] rounded-[14px] p-8 flex items-center justify-center gap-2 text-[14px] text-[#888889]">
-                <Loader />
-                <span>Loading data...</span>
+            {(tableLoading || searching) ? (
+              <div className="py-8 flex items-center justify-center">
+                <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
               </div>
             ) : (
               filteredOrders.map((o) => {
@@ -580,30 +594,39 @@ const DriverDetails: React.FC = () => {
             )}
           </div>
 
-          {/* Load More */}
-          {!driverLoading && filteredOrders.length > 0 && (
-            <div className="mt-4 flex flex-col items-center gap-2">
-              <div className="w-full text-right text-[12px] text-[#888889] italic">
-                Showing {filteredOrders.length} of {totalOrders}
-              </div>
-              {hasMore && (
-                <button
-                  type="button"
-                  onClick={loadMoreOrders}
-                  disabled={ordersLoading}
-                  className="h-[44px] px-6 rounded-[12px] border border-[#eff1f8] bg-[#F8F8FA] text-[14px] font-medium text-[#0882df] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Icon
-                    icon="mdi:reload"
-                    className={`text-[18px] ${ordersLoading ? "animate-spin" : ""}`}
-                  />
-                  {ordersLoading ? "Loading..." : "Load More"}
-                </button>
-              )}
+          {/* Footer pagination */}
+          <div className="mt-4 flex items-center justify-between">
+            <div className="text-[14px] text-[#070f1b] italic">
+              {totalOrders === 0
+                ? "Showing 0-0 of 0"
+                : `Showing ${startIdx + 1}-${endIdx} of ${totalOrders}`}
             </div>
-          )}
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={safePage === 1 || tableLoading}
+                className="w-9 h-9 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center disabled:opacity-50"
+                aria-label="Previous page"
+              >
+                <Icon icon="mdi:chevron-left" className="text-[20px] text-[#070f1b]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage === totalPages || tableLoading}
+                className="w-9 h-9 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center disabled:opacity-50"
+                aria-label="Next page"
+              >
+                <Icon icon="mdi:chevron-right" className="text-[20px] text-[#070f1b]" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

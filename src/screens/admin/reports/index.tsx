@@ -1,5 +1,7 @@
 import React from "react";
 import { ICONS } from "@/contants/icons";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
 import {
   ResponsiveContainer,
   BarChart,
@@ -60,18 +62,50 @@ const Reports: React.FC = () => {
     [compliance]
   );
 
-  const trend = React.useMemo<TrendPoint[]>(
-    () => [
-      { day: "Mon", delivered: 50, undelivered: 6 },
-      { day: "Tue", delivered: 63, undelivered: 5 },
-      { day: "Wed", delivered: 56, undelivered: 9 },
-      { day: "Thu", delivered: 68, undelivered: 7 },
-      { day: "Fri", delivered: 76, undelivered: 11 },
-      { day: "Sat", delivered: 78, undelivered: 15 },
-      { day: "Sun", delivered: 82, undelivered: 6 },
-    ],
-    []
-  );
+  // Daily Performance Trend — fetched from the backend over the delivery-target
+  // date window (default: last 7 days). "delivered" counts orders carrying a
+  // PODcompletion / DeliveryDeparture / DeliveryArrival timestamp.
+  const { handle_get_reports_trend_req } = HandleApiRequest();
+  const [trend, setTrend] = React.useState<TrendPoint[]>([]);
+  const [trendLoading, setTrendLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        setTrendLoading(true);
+        const res = await handle_get_reports_trend_req({});
+        if (active && res.success) {
+          setTrend(
+            (res.body?.trend || []).map((p: any) => ({
+              day: p.day,
+              delivered: p.delivered || 0,
+              undelivered: p.undelivered || 0,
+            }))
+          );
+        }
+      } catch (err) {
+        console.error("Error loading daily performance trend:", err);
+      } finally {
+        if (active) setTrendLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Cap the Y axis to a sensible round number above the largest data point so the
+  // dynamic data fills the chart nicely (instead of a fixed 0–100 domain).
+  const trendMax = React.useMemo(() => {
+    const peak = trend.reduce(
+      (m, p) => Math.max(m, p.delivered, p.undelivered),
+      0
+    );
+    if (peak <= 0) return 100;
+    const step = peak <= 100 ? 25 : 100;
+    return Math.ceil(peak / step) * step;
+  }, [trend]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -260,6 +294,15 @@ const Reports: React.FC = () => {
         </div>
 
         <div className="mt-4 h-[300px] sm:h-[360px]">
+          {trendLoading ? (
+            <div className="h-full flex items-center justify-center">
+              <Sentry color="#2b5aac" size={36} speed={1} animating={true} />
+            </div>
+          ) : trend.length === 0 ? (
+            <div className="h-full flex items-center justify-center text-[14px] text-[#888889]">
+              No delivery data for this period
+            </div>
+          ) : (
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={trend} margin={{ left: -30 }}>
               <defs>
@@ -283,8 +326,8 @@ const Reports: React.FC = () => {
               <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#888889" }} />
               <YAxis
                 tick={{ fontSize: 11, fill: "#888889" }}
-                domain={[0, 100]}
-                ticks={[0, 25, 50, 75, 100]}
+                domain={[0, trendMax]}
+                allowDecimals={false}
               />
               <Tooltip
                 contentStyle={{
@@ -312,6 +355,7 @@ const Reports: React.FC = () => {
               />
             </AreaChart>
           </ResponsiveContainer>
+          )}
         </div>
 
         <div className="mt-3 flex items-center justify-center gap-6 text-[12px] text-[#070f1b]">

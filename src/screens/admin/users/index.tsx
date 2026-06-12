@@ -43,6 +43,10 @@ const statusStyle: Record<UserStatus, { bg: string; text: string }> = {
   Inactive: { bg: "#fff8ed", text: "#ffa600" },
 };
 
+// Format a number as USD with thousands separators, e.g. 18400 -> "$18,400"
+const formatCurrency = (amount: number | null | undefined): string =>
+  `$${Math.round(Number(amount) || 0).toLocaleString("en-US")}`;
+
 type MultiSelectProps = {
   options: Array<{ value: string; label: string }>;
   value: string[];
@@ -163,14 +167,11 @@ const Users: React.FC = () => {
   const perPage = 10;
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [filterType, setFilterType] = React.useState<
-    "Role" | "Area" | "Site" | null
+    "Role" | "Site" | null
   >(null);
   const [filterOptionsOpen, setFilterOptionsOpen] = React.useState(false);
   const [roleFilter, setRoleFilter] = React.useState<string>(
     () => searchParams.get("role") || "All"
-  );
-  const [areaFilter, setAreaFilter] = React.useState<string>(
-    () => searchParams.get("area") || "All"
   );
   const [siteFilter, setSiteFilter] = React.useState<string>(
     () => searchParams.get("site") || "All"
@@ -189,7 +190,6 @@ const Users: React.FC = () => {
   // Dropdown states
   const [dropdownsLoading, setDropdownsLoading] = React.useState(true);
   const [roleOptions, setRoleOptions] = React.useState<Array<{ value: string; label: string }>>([]);
-  const [regionOptions, setRegionOptions] = React.useState<Array<{ value: string; label: string }>>([]);
   const [siteOptions, setSiteOptions] = React.useState<Array<{ value: string; label: string; area: string }>>([]);
   const [profileImage, setProfileImage] = React.useState<string>("");
   const [profileImageFile, setProfileImageFile] = React.useState<File | null>(null);
@@ -223,7 +223,7 @@ const Users: React.FC = () => {
       site: siteNames.length ? siteNames.join(", ") : 'N/A',
       siteIds,
       score: 'N/A',
-      profit: 'N/A',
+      profit: formatCurrency(apiUser.computed_profit),
       status: apiUser.status === 'active' ? 'Active' : 'Inactive' as UserStatus
     };
   };
@@ -236,20 +236,21 @@ const Users: React.FC = () => {
 
   const isAreaManager = (roleValue: string) => getRoleName(roleValue) === "Area Manager";
 
-  // Helper functions for conditional display
-  const shouldShowRegion = (roleValue: string) => {
+  // Site is shown directly based on role (no region/area step anymore).
+  const shouldShowSite = (roleValue: string) => {
     const roleName = getRoleName(roleValue);
     return roleName === "Area Manager" || roleName === "Site Manager" /* || roleName === "Site Delivery" */;
   };
 
-  const shouldShowSite = (roleValue: string, regionValue?: string) => {
-    const roleName = getRoleName(roleValue);
-    const showBasedOnRole = roleName === "Area Manager" || roleName === "Site Manager" /* || roleName === "Site Delivery" */;
-
-    if (!showBasedOnRole) return false;
-    if (!regionValue) return false;
-    const selectedRegion = regionOptions.find(r => r.value === regionValue);
-    return selectedRegion?.label !== "All";
+  // Derive the user's area (single ref) from the selected site(s), since the
+  // region selector was removed and sites carry their own area.
+  const getAreaFromSites = (siteIds: string[]) => {
+    const ids = Array.isArray(siteIds) ? siteIds : [];
+    for (const id of ids) {
+      const opt = siteOptions.find((s) => s.value === id);
+      if (opt?.area) return opt.area;
+    }
+    return null;
   };
 
   // Validation schema - recreate when roleOptions change
@@ -258,13 +259,8 @@ const Users: React.FC = () => {
     email: yup.string().email("Please enter a valid email").required("Email is required").trim(),
     phone: yup.string().required("Phone number is required").trim(),
     role: yup.string().required("Role is required"),
-    region: yup.string().when("role", {
-      is: (role: string) => shouldShowRegion(role),
-      then: (schema) => schema.required("Region is required"),
-      otherwise: (schema) => schema.notRequired(),
-    }),
-    site: yup.array().of(yup.string()).when(["role", "region"], {
-      is: (role: string, region: string) => shouldShowSite(role, region),
+    site: yup.array().of(yup.string()).when("role", {
+      is: (role: string) => shouldShowSite(role),
       then: (schema) => schema.min(1, "Select at least one site").required("Site is required"),
       otherwise: (schema) => schema.notRequired(),
     }),
@@ -276,7 +272,6 @@ const Users: React.FC = () => {
       email: "",
       phone: "",
       role: "",
-      region: "",
       site: [] as string[],
     },
     resolver: yupResolver(userSchema),
@@ -291,13 +286,11 @@ const Users: React.FC = () => {
     formState: { errors },
   } = form;
 
-  const watchedRegion = watch("region");
-  const filteredSiteOptions = React.useMemo(() => {
-    if (!watchedRegion) return [];
-    return siteOptions
-      .filter(s => s.area === watchedRegion)
-      .map(({ value, label }) => ({ value, label }));
-  }, [siteOptions, watchedRegion]);
+  // Always show every available site (no region/area filtering).
+  const allSiteOptions = React.useMemo(
+    () => siteOptions.map(({ value, label }) => ({ value, label })),
+    [siteOptions]
+  );
   const fetchDropdowns = async () => {
     try {
       setDropdownsLoading(true);
@@ -321,14 +314,6 @@ const Users: React.FC = () => {
                 label: role.name
               }))
           );
-        }
-
-        // Map areas to dropdown options
-        if (response.body.areas) {
-          setRegionOptions(response.body.areas.map((area: any) => ({
-            value: area._id || area.name,
-            label: area.name
-          })));
         }
 
         // Map sites to dropdown options
@@ -367,14 +352,6 @@ const Users: React.FC = () => {
         setValue("role", "");
       }
 
-      // Find region ID from area name
-      const regionOption = regionOptions.find(r => r.label === editingUser.areas);
-      if (regionOption) {
-        setValue("region", regionOption.value);
-      } else {
-        setValue("region", "");
-      }
-
       setValue("site", editingUser.siteIds || []);
 
       // Set profile image if available
@@ -382,7 +359,7 @@ const Users: React.FC = () => {
         setProfileImage(editingUser.avatar);
       }
     }
-  }, [editingUser, editUserOpen, setValue, roleOptions, regionOptions, siteOptions]);
+  }, [editingUser, editUserOpen, setValue, roleOptions, siteOptions]);
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -431,8 +408,8 @@ const Users: React.FC = () => {
         email: data.email,
         phone: data.phone,
         role: data.role,
-        area: shouldShowRegion(data.role) ? (data.region || null) : null,
-        site: shouldShowSite(data.role, data.region) ? (Array.isArray(data.site) ? data.site : []) : [],
+        area: shouldShowSite(data.role) ? getAreaFromSites(data.site) : null,
+        site: shouldShowSite(data.role) ? (Array.isArray(data.site) ? data.site : []) : [],
       };
 
       // Upload image if a new one is selected
@@ -497,8 +474,8 @@ const Users: React.FC = () => {
         email: data.email,
         phone: data.phone,
         role: data.role,
-        area: shouldShowRegion(data.role) ? (data.region || null) : null,
-        site: shouldShowSite(data.role, data.region) ? (Array.isArray(data.site) ? data.site : []) : [],
+        area: shouldShowSite(data.role) ? getAreaFromSites(data.site) : null,
+        site: shouldShowSite(data.role) ? (Array.isArray(data.site) ? data.site : []) : [],
       };
 
       // Upload image if a new one is selected
@@ -587,13 +564,6 @@ const Users: React.FC = () => {
     },
     [data]
   );
-  const areas = React.useMemo(
-    () => {
-      const userAreas = Array.from(new Set(data.map((d) => d.areas))).sort();
-      return ['All', ...userAreas];
-    },
-    [data]
-  );
   const sites = React.useMemo(
     () => {
       // Use site options from API instead of user-assigned sites
@@ -606,22 +576,20 @@ const Users: React.FC = () => {
   const filtered = React.useMemo(() => {
     return data.filter((d) => {
       const okRole = roleFilter === "All" ? true : d.role === roleFilter;
-      const okArea = areaFilter === "All" ? true : d.areas === areaFilter;
       const okSite = siteFilter === "All" ? true : d.site === siteFilter;
-      return okRole && okArea && okSite;
+      return okRole && okSite;
     });
-  }, [data, roleFilter, areaFilter, siteFilter]);
+  }, [data, roleFilter, siteFilter]);
 
   // Keep the URL in sync with the active filters/page so they stay applied when
   // returning to this listing (e.g. via the back button from user details).
   React.useEffect(() => {
     const params: Record<string, string> = {};
     if (roleFilter !== "All") params.role = roleFilter;
-    if (areaFilter !== "All") params.area = areaFilter;
     if (siteFilter !== "All") params.site = siteFilter;
     if (page > 1) params.page = String(page);
     setSearchParams(params, { replace: true });
-  }, [roleFilter, areaFilter, siteFilter, page, setSearchParams]);
+  }, [roleFilter, siteFilter, page, setSearchParams]);
 
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / perPage));
@@ -674,15 +642,6 @@ const Users: React.FC = () => {
         minWidth: "170px",
         cell: (row: UserRow) => (
           <div className="text-[14px] text-[#070f1b]">{row.role}</div>
-        ),
-      },
-      {
-        name: "Areas",
-        selector: (row: UserRow) => row.areas,
-        sortable: false,
-        minWidth: "110px",
-        cell: (row: UserRow) => (
-          <div className="text-[12px] text-[#888889]">{row.areas}</div>
         ),
       },
       {
@@ -763,12 +722,6 @@ const Users: React.FC = () => {
 
   return (
     <>
-      {
-        dropdownsLoading || usersLoading ? (
-          <div className="loaderdiv" >
-            <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
-          </div >
-        ) : (
           <div className="flex flex-col gap-4">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
@@ -809,15 +762,12 @@ const Users: React.FC = () => {
                     options={
                       filterType === "Role"
                         ? roles
-                        : filterType === "Area"
-                          ? areas
-                          : filterType === "Site"
-                            ? sites
-                            : []
+                        : filterType === "Site"
+                          ? sites
+                          : []
                     }
                     onSelect={(v) => {
                       if (filterType === "Role") setRoleFilter(v);
-                      if (filterType === "Area") setAreaFilter(v);
                       if (filterType === "Site") setSiteFilter(v);
                       setPage(1);
                     }}
@@ -846,16 +796,12 @@ const Users: React.FC = () => {
               </div>
             </div>
 
-            {/* Active Filters Display */}
+            {/* Active Filters Display — only when a filter is applied */}
+            {(roleFilter !== "All" || siteFilter !== "All") && (
             <div className="flex flex-wrap items-center gap-2 p-3 bg-[#f8f8fa] rounded-[10px] border border-[#eff1f8]">
               <span className="text-[13px] font-medium text-[#070f1b]">
                 Active filters:
               </span>
-              {roleFilter === "All" &&
-                areaFilter === "All" &&
-                siteFilter === "All" && (
-                  <span className="text-[12px] text-[#888889]">None</span>
-                )}
               {roleFilter !== "All" && (
                 <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
                   <span className="text-[12px] text-[#888889]">Role:</span>
@@ -865,23 +811,6 @@ const Users: React.FC = () => {
                   <button
                     onClick={() => {
                       setRoleFilter("All");
-                      setPage(1);
-                    }}
-                    className="ml-1 text-[#888889] hover:text-[#f04949]"
-                  >
-                    <Icon icon="mdi:close" className="text-[14px]" />
-                  </button>
-                </div>
-              )}
-              {areaFilter !== "All" && (
-                <div className="flex items-center gap-1 px-2 py-1 bg-white rounded-[6px] border border-[#eff1f8]">
-                  <span className="text-[12px] text-[#888889]">Area:</span>
-                  <span className="text-[12px] font-medium text-[#070f1b]">
-                    {areaFilter}
-                  </span>
-                  <button
-                    onClick={() => {
-                      setAreaFilter("All");
                       setPage(1);
                     }}
                     className="ml-1 text-[#888889] hover:text-[#f04949]"
@@ -907,13 +836,10 @@ const Users: React.FC = () => {
                   </button>
                 </div>
               )}
-              {(roleFilter !== "All" ||
-                areaFilter !== "All" ||
-                siteFilter !== "All") && (
+              {(roleFilter !== "All" || siteFilter !== "All") && (
                 <button
                   onClick={() => {
                     setRoleFilter("All");
-                    setAreaFilter("All");
                     setSiteFilter("All");
                     setPage(1);
                   }}
@@ -923,6 +849,7 @@ const Users: React.FC = () => {
                 </button>
               )}
             </div>
+            )}
 
             {/* Add New User Sheet (Figma 666:3184) */}
             <Sheet open={addUserOpen} onOpenChange={setAddUserOpen}>
@@ -1025,7 +952,6 @@ const Users: React.FC = () => {
                         value={watch("role")}
                         onChange={(e) => {
                           setValue("role", e.target.value);
-                          setValue("region", "");
                           setValue("site", []);
                         }}
                         aria-label="Role"
@@ -1045,37 +971,8 @@ const Users: React.FC = () => {
                       />
 
 
-                      {/* Region */}
-                      {shouldShowRegion(watch("role")) && (
-                        <Select
-                          value={watch("region")}
-                          onChange={(e) => {
-                            setValue("region", e.target.value);
-                            setValue("site", []);
-                          }}
-                          aria-label="Region"
-                          placeholder="Select Region"
-                          startIcon={
-                            <img
-                              src={ICONS.mapMarkerIcon}
-                              alt="Map Marker"
-                              className="w-5 h-5"
-                            />
-                          }
-                          endIcon={
-                            <img
-                              src={ICONS.chevronDownIcon}
-                              alt=""
-                              className="w-5 h-5"
-                            />
-                          }
-                          options={dropdownsLoading ? [] : regionOptions}
-                          error={errors.region?.message}
-                        />
-                      )}
-
-                      {/* Site */}
-                      {shouldShowSite(watch("role"), watch("region")) && (
+                      {/* Site — always lists every available site */}
+                      {shouldShowSite(watch("role")) && (
                         isAreaManager(watch("role")) ? (
                           <MultiSelect
                             value={(watch("site") as string[]) || []}
@@ -1087,7 +984,7 @@ const Users: React.FC = () => {
                             endIcon={
                               <img src={ICONS.chevronDownIcon} alt="" className="w-5 h-5" />
                             }
-                            options={dropdownsLoading ? [] : filteredSiteOptions}
+                            options={dropdownsLoading ? [] : allSiteOptions}
                             error={(errors.site as any)?.message}
                           />
                         ) : (
@@ -1102,7 +999,7 @@ const Users: React.FC = () => {
                             endIcon={
                               <img src={ICONS.chevronDownIcon} alt="" className="w-5 h-5" />
                             }
-                            options={dropdownsLoading ? [] : filteredSiteOptions}
+                            options={dropdownsLoading ? [] : allSiteOptions}
                             error={(errors.site as any)?.message}
                           />
                         )
@@ -1229,7 +1126,6 @@ const Users: React.FC = () => {
                         value={watch("role")}
                         onChange={(e) => {
                           setValue("role", e.target.value);
-                          setValue("region", "");
                           setValue("site", []);
                         }}
                         aria-label="Role"
@@ -1248,37 +1144,8 @@ const Users: React.FC = () => {
                         error={errors.role?.message}
                       />
 
-                      {/* Region */}
-                      {shouldShowRegion(watch("role")) && (
-                        <Select
-                          value={watch("region")}
-                          onChange={(e) => {
-                            setValue("region", e.target.value);
-                            setValue("site", []);
-                          }}
-                          aria-label="Region"
-                          placeholder="Select Region"
-                          startIcon={
-                            <img
-                              src={ICONS.mapMarkerIcon}
-                              alt="Map Marker"
-                              className="w-5 h-5"
-                            />
-                          }
-                          endIcon={
-                            <img
-                              src={ICONS.chevronDownIcon}
-                              alt=""
-                              className="w-5 h-5"
-                            />
-                          }
-                          options={dropdownsLoading ? [] : regionOptions}
-                          error={errors.region?.message}
-                        />
-                      )}
-
-                      {/* Site */}
-                      {shouldShowSite(watch("role"), watch("region")) && (
+                      {/* Site — always lists every available site */}
+                      {shouldShowSite(watch("role")) && (
                         isAreaManager(watch("role")) ? (
                           <MultiSelect
                             value={(watch("site") as string[]) || []}
@@ -1290,7 +1157,7 @@ const Users: React.FC = () => {
                             endIcon={
                               <img src={ICONS.chevronDownIcon} alt="" className="w-5 h-5" />
                             }
-                            options={dropdownsLoading ? [] : filteredSiteOptions}
+                            options={dropdownsLoading ? [] : allSiteOptions}
                             error={(errors.site as any)?.message}
                           />
                         ) : (
@@ -1305,7 +1172,7 @@ const Users: React.FC = () => {
                             endIcon={
                               <img src={ICONS.chevronDownIcon} alt="" className="w-5 h-5" />
                             }
-                            options={dropdownsLoading ? [] : filteredSiteOptions}
+                            options={dropdownsLoading ? [] : allSiteOptions}
                             error={(errors.site as any)?.message}
                           />
                         )
@@ -1333,7 +1200,12 @@ const Users: React.FC = () => {
 
             {/* Mobile list */}
             <div className="md:hidden flex flex-col gap-3">
-              {pagedData.map((row) => {
+              {usersLoading && (
+                <div className="py-8 flex items-center justify-center">
+                  <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
+                </div>
+              )}
+              {!usersLoading && pagedData.map((row) => {
                 const st = statusStyle[row.status];
                 return (
                   <div
@@ -1371,10 +1243,6 @@ const Users: React.FC = () => {
                         <div className="text-[#070f1b]">{row.role}</div>
                       </div>
                       <div>
-                        <div className="text-[#888889]">Area</div>
-                        <div className="text-[#070f1b]">{row.areas}</div>
-                      </div>
-                      <div>
                         <div className="text-[#888889]">Site</div>
                         <div className="text-[#070f1b]">{row.site}</div>
                       </div>
@@ -1401,7 +1269,7 @@ const Users: React.FC = () => {
                 );
               })}
 
-              {pagedData.length === 0 && (
+              {!usersLoading && pagedData.length === 0 && (
                 <div className="bg-white border border-[#eff1f8] rounded-[14px] p-6 text-center text-[#888889]">
                   No users found
                 </div>
@@ -1415,6 +1283,12 @@ const Users: React.FC = () => {
                   columns={columns}
                   data={pagedData}
                   responsive
+                  progressPending={usersLoading}
+                  progressComponent={
+                    <div className="py-10 flex items-center justify-center">
+                      <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
+                    </div>
+                  }
                   className="modern-data-table"
                 />
               </div>
@@ -1557,7 +1431,6 @@ const Users: React.FC = () => {
               )
             )}
           </div>
-        )}
     </>
   );
 };

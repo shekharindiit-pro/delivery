@@ -90,6 +90,8 @@ const deriveRouteStatus = (pct: number, deliveredAll: boolean): RouteStatus => {
   return "On Track";
 };
 
+const PER_PAGE = 10;
+
 const RouteDetailsScreen: React.FC = () => {
   const navigate = useNavigate();
   const { driverId } = useParams<{ driverId: string }>();
@@ -104,8 +106,22 @@ const RouteDetailsScreen: React.FC = () => {
       () => (searchParams.get("serviceType") as ServiceTypeFilter) || "All"
     );
   const [loading, setLoading] = React.useState(true);
+  const [tableLoading, setTableLoading] = React.useState(false);
   const [driver, setDriver] = React.useState<any>(null);
   const [orders, setOrders] = React.useState<any[]>([]);
+  // Server-side search by Order ID — `search` is the input value, `appliedSearchRef`
+  // is the term actually sent to the API (committed on the search button / Enter).
+  const [search, setSearch] = React.useState(
+    () => searchParams.get("search") || ""
+  );
+  const appliedSearchRef = React.useRef(searchParams.get("search") || "");
+  const [searching, setSearching] = React.useState(false);
+  // Server-side pagination (10 per page, like /admin/routes).
+  const [page, setPage] = React.useState(
+    () => Number(searchParams.get("page")) || 1
+  );
+  const [totalOrders, setTotalOrders] = React.useState(0);
+  const initialDoneRef = React.useRef(false);
   const [summaryTotals, setSummaryTotals] = React.useState({
     totalPackages: 0,
     delivered: 0,
@@ -114,96 +130,133 @@ const RouteDetailsScreen: React.FC = () => {
 
   const { handle_get_driver_by_id_req } = HandleApiRequest();
 
-  const fetchDriver = React.useCallback(async () => {
-    if (!driverId) return;
-    try {
-      setLoading(true);
-      const payload: any = { id: driverId, page: 1, limit: 100 };
-      if (deliveryFilter !== "All") {
-        payload.status = labelToEnum[deliveryFilter as DeliveryStatus];
-      }
-      const res = await handle_get_driver_by_id_req(payload);
-      if (res.success) {
-        setDriver(res.body.driver);
-        setOrders(res.body.orders || []);
+  const fetchDriver = React.useCallback(
+    async (searchMode = false) => {
+      if (!driverId) return;
+      try {
+        if (searchMode) setSearching(true);
+        else if (!initialDoneRef.current) setLoading(true); // full-page only on first load
+        else setTableLoading(true); // filter/page change → table loader only
 
-        // Top stats come from the backend summary (computed over ALL the driver's
-        // orders), so they stay constant when the orders-list filters change.
-        if (res.body.summary) {
-          setSummaryTotals({
-            totalPackages: res.body.summary.totalPackages || 0,
-            delivered: res.body.summary.delivered || 0,
-            undelivered: res.body.summary.undelivered || 0,
-          });
-        } else {
-          // Fallback: compute from returned orders
-          let totalPackages = 0;
-          let delivered = 0;
-          for (const o of res.body.orders || []) {
-            const count = packageCountOf(o.complete_order_details);
-            totalPackages += count;
-            if (o.order_status === "DeliveryCompleted") delivered += count;
-          }
-          setSummaryTotals({
-            totalPackages,
-            delivered,
-            undelivered: totalPackages - delivered,
-          });
+        const payload: any = {
+          id: driverId,
+          page,
+          limit: PER_PAGE,
+          search: appliedSearchRef.current,
+        };
+        if (deliveryFilter !== "All") {
+          payload.status = labelToEnum[deliveryFilter as DeliveryStatus];
         }
+        if (serviceTypeFilter !== "All") {
+          payload.serviceType = serviceTypeFilter;
+        }
+        const res = await handle_get_driver_by_id_req(payload);
+        if (res.success) {
+          setDriver(res.body.driver);
+          setOrders(res.body.orders || []);
+          setTotalOrders(res.body.pagination?.totalOrders || 0);
+
+          // Top stats come from the backend summary (computed over ALL the driver's
+          // orders), so they stay constant when the orders-list filters change.
+          if (res.body.summary) {
+            setSummaryTotals({
+              totalPackages: res.body.summary.totalPackages || 0,
+              delivered: res.body.summary.delivered || 0,
+              undelivered: res.body.summary.undelivered || 0,
+            });
+          } else {
+            // Fallback: compute from returned orders
+            let totalPackages = 0;
+            let delivered = 0;
+            for (const o of res.body.orders || []) {
+              const count = packageCountOf(o.complete_order_details);
+              totalPackages += count;
+              if (o.order_status === "DeliveryCompleted") delivered += count;
+            }
+            setSummaryTotals({
+              totalPackages,
+              delivered,
+              undelivered: totalPackages - delivered,
+            });
+          }
+        }
+      } catch (err) {
+        console.error("Error loading driver details:", err);
+      } finally {
+        initialDoneRef.current = true;
+        setLoading(false);
+        setTableLoading(false);
+        setSearching(false);
       }
-    } catch (err) {
-      console.error("Error loading driver details:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [driverId, deliveryFilter]);
+    },
+    [driverId, deliveryFilter, serviceTypeFilter, page]
+  );
 
   React.useEffect(() => {
     fetchDriver();
   }, [fetchDriver]);
 
-  // Keep the URL in sync with the active filters so they stay applied when
-  // returning here (e.g. via the back button from an order's details).
+  // Commit the search term and fetch from the server (icon click / Enter).
+  const applySearch = () => {
+    appliedSearchRef.current = search.trim();
+    if (page !== 1) {
+      setPage(1); // triggers the fetch effect
+    } else {
+      fetchDriver(true);
+    }
+  };
+
+  // Keep the URL in sync with the active filters/search/page so they stay applied
+  // when returning here (e.g. via the back button from an order's details).
   React.useEffect(() => {
     const params: Record<string, string> = {};
     if (deliveryFilter !== "All") params.status = deliveryFilter;
     if (serviceTypeFilter !== "All") params.serviceType = serviceTypeFilter;
+    if (appliedSearchRef.current) params.search = appliedSearchRef.current;
+    if (page > 1) params.page = String(page);
     setSearchParams(params, { replace: true });
-  }, [deliveryFilter, serviceTypeFilter, setSearchParams]);
+  }, [deliveryFilter, serviceTypeFilter, page, searching, tableLoading, setSearchParams]);
 
+  // Orders are already filtered (status/service/search) and paginated by the backend.
   const orderRows = React.useMemo<OrderRow[]>(() => {
-    return orders
-      .map((o) => {
-        const cod = o.complete_order_details || {};
-        const deliveryStatus =
-          enumToLabel[o.order_status] || ("Scheduled" as DeliveryStatus);
-        return {
-          orderId: String(o.external_order_id ?? o._id),
-          orderDate: formatOrderDate(o.order_created_on || cod.CreationUTC),
-          pickupContact: cod.PContact || "",
-          pickupLocation:
-            o.pickup_location ||
-            [cod.PCity, cod.PState].filter(Boolean).join(", ") ||
-            "-",
-          dropLocation:
-            o.drop_location ||
-            [cod.DCity, cod.DState].filter(Boolean).join(", ") ||
-            "-",
-          deliveryStatus,
-          serviceType: cod.ServiceName || "-",
-        };
-      })
-      .filter((row) =>
-        serviceTypeFilter === "All" ? true : row.serviceType === serviceTypeFilter
-      );
-  }, [orders, serviceTypeFilter]);
+    return orders.map((o) => {
+      const cod = o.complete_order_details || {};
+      const deliveryStatus =
+        enumToLabel[o.order_status] || ("Scheduled" as DeliveryStatus);
+      return {
+        orderId: String(o.external_order_id ?? o._id),
+        orderDate: formatOrderDate(o.order_created_on || cod.CreationUTC),
+        pickupContact: cod.PContact || "",
+        pickupLocation:
+          o.pickup_location ||
+          [cod.PCity, cod.PState].filter(Boolean).join(", ") ||
+          "-",
+        dropLocation:
+          o.drop_location ||
+          [cod.DCity, cod.DState].filter(Boolean).join(", ") ||
+          "-",
+        deliveryStatus,
+        serviceType: cod.ServiceName || "-",
+      };
+    });
+  }, [orders]);
+
+  // Page-based pagination metadata (server-side).
+  const totalPages = Math.max(1, Math.ceil(totalOrders / PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = totalOrders === 0 ? -1 : (safePage - 1) * PER_PAGE;
+  const endIdx = Math.min(startIdx + orders.length, totalOrders);
 
   const summary = React.useMemo(() => {
     const totalPackages = summaryTotals.totalPackages;
     const delivered = summaryTotals.delivered;
     const undelivered = summaryTotals.undelivered;
+    // Floor to 2 decimals (don't round) so a route with any undelivered package
+    // never shows 100% — e.g. 238/239 = 99.58%, not 100%.
     const completionPct =
-      totalPackages > 0 ? Math.round((delivered / totalPackages) * 100) : 0;
+      totalPackages > 0
+        ? Math.floor((delivered / totalPackages) * 10000) / 100
+        : 0;
     const status = deriveRouteStatus(
       completionPct,
       totalPackages > 0 && delivered === totalPackages
@@ -236,7 +289,7 @@ const RouteDetailsScreen: React.FC = () => {
       vehicleType,
       totalPackages,
       undelivered,
-      completion: `${completionPct}%`,
+      completion: `${completionPct.toFixed(2)}%`,
     };
   }, [driver, orders, summaryTotals]);
 
@@ -344,14 +397,6 @@ const RouteDetailsScreen: React.FC = () => {
     [navigate]
   );
 
-  if (loading) {
-    return (
-      <div className="loaderdiv">
-        <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
       {/* Page heading */}
@@ -377,18 +422,25 @@ const RouteDetailsScreen: React.FC = () => {
       {/* Summary card */}
       <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-5">
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
-            <div className="text-[20px] sm:text-[24px] font-bold text-[#070f1b] min-w-0 truncate">
-              {summary.driverName}
-            </div>
-            <div
-              className="h-[30px] px-5 rounded-full flex items-center justify-center text-[12px]"
-              style={{ background: topStatus.bg, color: topStatus.text }}
-            >
-              {summary.status}
-            </div>
+          <div className="flex flex-wrap items-center gap-3 min-w-0 min-h-[30px]">
+            {loading ? (
+              <Sentry color="#2b5aac" size={20} speed={1} animating={true} />
+            ) : (
+              <>
+                <div className="text-[20px] sm:text-[24px] font-bold text-[#070f1b] min-w-0 truncate">
+                  {summary.driverName}
+                </div>
+                <div
+                  className="h-[30px] px-5 rounded-full flex items-center justify-center text-[12px]"
+                  style={{ background: topStatus.bg, color: topStatus.text }}
+                >
+                  {summary.status}
+                </div>
+              </>
+            )}
           </div>
 
+          {!loading && (
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-6 text-[13px] sm:text-[14px] text-[#070f1b] min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <Icon icon="mdi:account" className="text-[18px] text-[#0882df]" />
@@ -412,24 +464,37 @@ const RouteDetailsScreen: React.FC = () => {
               <span className="font-semibold">{summary.vehicleType}</span>
             </div>
           </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="bg-[#f8f8fa] rounded-[12px] p-4 sm:p-5">
               <div className="text-[12px] text-[#888889]">Total Packages</div>
               <div className="text-[20px] sm:text-[24px] font-bold text-[#070f1b] mt-1">
-                {summary.totalPackages}
+                {loading ? (
+                  <Sentry color="#2b5aac" size={16} speed={1} animating={true} />
+                ) : (
+                  summary.totalPackages
+                )}
               </div>
             </div>
             <div className="bg-[#fff8ed] rounded-[12px] p-4 sm:p-5">
               <div className="text-[12px] text-[#ffa600]">Undelivered</div>
               <div className="text-[20px] sm:text-[24px] font-bold text-[#ffa600] mt-1">
-                {summary.undelivered}
+                {loading ? (
+                  <Sentry color="#ffa600" size={16} speed={1} animating={true} />
+                ) : (
+                  summary.undelivered
+                )}
               </div>
             </div>
             <div className="bg-[#eff1f8] rounded-[12px] p-4 sm:p-5 sm:col-span-2 lg:col-span-1">
               <div className="text-[12px] text-[#0882df]">Completion</div>
               <div className="text-[20px] sm:text-[24px] font-bold text-[#0882df] mt-1">
-                {summary.completion}
+                {loading ? (
+                  <Sentry color="#0882df" size={16} speed={1} animating={true} />
+                ) : (
+                  summary.completion
+                )}
               </div>
             </div>
           </div>
@@ -448,35 +513,71 @@ const RouteDetailsScreen: React.FC = () => {
             </div>
           </div>
 
-          <div className="relative w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setFiltersOpen((v) => !v)}
-              className="h-[44px] w-full sm:w-auto rounded-[12px] border border-[#eff1f8] px-4 flex items-center gap-2 text-[14px] text-[#888889] bg-[#F8F8FA]"
-            >
-              <img src={ICONS.filter} alt="filter" className="w-5 h-5" />
-              <span>Filters</span>
-              {(deliveryFilter !== "All" || serviceTypeFilter !== "All") && (
-                <span className="w-2 h-2 rounded-full bg-[#0882df]" />
-              )}
-            </button>
+          <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+            <div className="relative w-full sm:w-[240px]">
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applySearch();
+                }}
+                placeholder="Search by Order ID"
+                className="w-full h-[44px] rounded-[12px] border border-[#eff1f8] bg-[#f8f8fa] pl-3 pr-12 text-[13px] text-[#070f1b] outline-none focus:border-[#0882df]/40"
+              />
+              <button
+                type="button"
+                onClick={applySearch}
+                disabled={searching}
+                aria-label="Search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-[8px] flex items-center justify-center hover:bg-white disabled:opacity-50"
+              >
+                {searching ? (
+                  <Icon
+                    icon="mdi:loading"
+                    className="text-[20px] text-[#0882df] animate-spin"
+                  />
+                ) : (
+                  <img src={ICONS.search} alt="search" className="w-[18px] h-[18px]" />
+                )}
+              </button>
+            </div>
 
-            <RouteDetailsFiltersPopover
-              open={filtersOpen}
-              onOpenChange={setFiltersOpen}
-              statusValue={deliveryFilter}
-              serviceTypeValue={serviceTypeFilter}
-              onApply={(next) => {
-                setDeliveryFilter(next.status);
-                setServiceTypeFilter(next.serviceType);
-              }}
-            />
+            <div className="relative w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((v) => !v)}
+                className="h-[44px] w-full sm:w-auto rounded-[12px] border border-[#eff1f8] px-4 flex items-center gap-2 text-[14px] text-[#888889] bg-[#F8F8FA]"
+              >
+                <img src={ICONS.filter} alt="filter" className="w-5 h-5" />
+                <span>Filters</span>
+                {(deliveryFilter !== "All" || serviceTypeFilter !== "All") && (
+                  <span className="w-2 h-2 rounded-full bg-[#0882df]" />
+                )}
+              </button>
+
+              <RouteDetailsFiltersPopover
+                open={filtersOpen}
+                onOpenChange={setFiltersOpen}
+                statusValue={deliveryFilter}
+                serviceTypeValue={serviceTypeFilter}
+                onApply={(next) => {
+                  setPage(1);
+                  setDeliveryFilter(next.status);
+                  setServiceTypeFilter(next.serviceType);
+                }}
+              />
+            </div>
           </div>
         </div>
 
         {/* Mobile cards */}
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
-          {orderRows.map((o, idx) => {
+          {(loading || tableLoading || searching) && (
+            <div className="py-8 flex items-center justify-center">
+              <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
+            </div>
+          )}
+          {!(loading || tableLoading || searching) && orderRows.map((o, idx) => {
             const s = deliveryStatusStyle[o.deliveryStatus];
             return (
               <div
@@ -536,7 +637,7 @@ const RouteDetailsScreen: React.FC = () => {
               </div>
             );
           })}
-          {orderRows.length === 0 && (
+          {!(loading || tableLoading || searching) && orderRows.length === 0 && (
             <div className="text-center text-[14px] text-[#888889] py-6">
               No orders found
             </div>
@@ -550,6 +651,12 @@ const RouteDetailsScreen: React.FC = () => {
               columns={columns}
               data={orderRows}
               responsive
+              progressPending={loading || tableLoading || searching}
+              progressComponent={
+                <div className="py-10 flex items-center justify-center">
+                  <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
+                </div>
+              }
               className="modern-data-table"
               noDataComponent={
                 <div className="text-center py-5 flex flex-col items-center justify-center">
@@ -567,6 +674,36 @@ const RouteDetailsScreen: React.FC = () => {
                 </div>
               }
             />
+          </div>
+        </div>
+
+        {/* Footer pagination */}
+        <div className="mt-4 flex items-center justify-between">
+          <div className="text-[14px] text-[#070f1b] italic">
+            {totalOrders === 0
+              ? "Showing 0-0 of 0"
+              : `Showing ${startIdx + 1}-${endIdx} of ${totalOrders}`}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={safePage === 1 || tableLoading}
+              className="w-9 h-9 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center disabled:opacity-50"
+              aria-label="Previous page"
+            >
+              <Icon icon="mdi:chevron-left" className="text-[20px] text-[#070f1b]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage === totalPages || tableLoading}
+              className="w-9 h-9 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center disabled:opacity-50"
+              aria-label="Next page"
+            >
+              <Icon icon="mdi:chevron-right" className="text-[20px] text-[#070f1b]" />
+            </button>
           </div>
         </div>
       </div>

@@ -67,7 +67,8 @@ const formatDate = (
   raw: string | null | undefined,
   offset?: number,
   label?: string,
-  isUtc = false
+  isUtc = false,
+  withSeconds = false
 ): string => {
   const d = toOrderLocal(raw, offset, isUtc);
   if (!d) return "-";
@@ -78,6 +79,7 @@ const formatDate = (
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(withSeconds ? { second: "2-digit" } : {}),
     hour12: true,
   });
   return label ? `${s} ${label}` : s;
@@ -190,6 +192,9 @@ const OrderDetailsScreen: React.FC = () => {
   const fmtDate = (raw: any, isUtc = false) => formatDate(raw, tzOffset, "", isUtc);
   const fmtTime = (raw: any, isUtc = false) => formatTime(raw, tzOffset, "", isUtc);
   const fmtDatePlain = (raw: any, isUtc = false) => formatDate(raw, tzOffset, "", isUtc);
+  // Same as fmtDatePlain but includes seconds (used for the tracking events).
+  const fmtDateTimeSec = (raw: any, isUtc = false) =>
+    formatDate(raw, tzOffset, "", isUtc, true);
 
   // Dynamic steps based on order status
   const steps = React.useMemo(() => {
@@ -286,6 +291,27 @@ const OrderDetailsScreen: React.FC = () => {
 
   // Order status/events
   const orderStatus = React.useMemo<OrderStatusRow[]>(() => {
+    // Prefer the real tracking events saved on the order (from GetOrderProgress).
+    // No need to derive the timeline from individual order fields anymore.
+    const apiEvents = Array.isArray(orderDetails?.events) ? orderDetails.events : [];
+    if (apiEvents.length > 0) {
+      return [...apiEvents]
+        .sort(
+          (a: any, b: any) =>
+            (new Date(b?.EventDateTimeWithOffSet || b?.EventDateTime).getTime() || 0) -
+            (new Date(a?.EventDateTimeWithOffSet || a?.EventDateTime).getTime() || 0)
+        )
+        .map((ev: any) => ({
+          location:
+            ev?.Location && String(ev.Location).trim() ? String(ev.Location).trim() : "-",
+          refNo2: fmtDateTimeSec(ev?.EventDateTime, false),
+          timeZone: ev?.TimeZoneAbbrev || completeDetails?.PTimeZoneText || "-",
+          details: ev?.Details || "-",
+        }));
+    }
+
+    // Fallback: derive the timeline from order fields (orders not yet refreshed
+    // with events).
     const statusCodes = completeDetails?.ShipmentStatusCodes || [];
 
     // If we have shipment status codes, use them
@@ -357,7 +383,7 @@ const OrderDetailsScreen: React.FC = () => {
       const dateB = new Date(b.refNo2).getTime() || 0;
       return dateB - dateA;
     });
-  }, [completeDetails]);
+  }, [orderDetails, completeDetails]);
 
   // Package details from OrderPackageItems
   const packages = React.useMemo<PackageRow[]>(() => {
