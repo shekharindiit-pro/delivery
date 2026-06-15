@@ -26,23 +26,6 @@ type RoutePerf = {
 type TrendPoint = { day: string; delivered: number; undelivered: number };
 
 const Reports: React.FC = () => {
-  const routePerformance = React.useMemo<RoutePerf[]>(
-    () => [
-      { route: "RT-2401", expected: 88, actual: 86, atRisk: 0 },
-      { route: "RT-2402", expected: 68, actual: 66, atRisk: 0 },
-      { route: "RT-2403", expected: 99, actual: 97, atRisk: 0 },
-      { route: "RT-2404", expected: 45, actual: 44, atRisk: 0 },
-      { route: "RT-2405", expected: 55, actual: 54, atRisk: 0 },
-      { route: "RT-2406", expected: 63, actual: 62, atRisk: 0 },
-      { route: "RT-2407", expected: 26, actual: 25, atRisk: 0 },
-      { route: "RT-2408", expected: 80, actual: 79, atRisk: 0 },
-      { route: "RT-2409", expected: 68, actual: 67, atRisk: 0 },
-      { route: "RT-2410", expected: 48, actual: 47, atRisk: 0 },
-      { route: "RT-2411", expected: 75, actual: 74, atRisk: 0 },
-    ],
-    []
-  );
-
   const compliance = React.useMemo(
     () => ({
       pct: 75,
@@ -62,12 +45,19 @@ const Reports: React.FC = () => {
     [compliance]
   );
 
-  // Daily Performance Trend — fetched from the backend over the delivery-target
-  // date window (default: last 7 days). "delivered" counts orders carrying a
-  // PODcompletion / DeliveryDeparture / DeliveryArrival timestamp.
-  const { handle_get_reports_trend_req } = HandleApiRequest();
+  // Daily Performance Trend and Route Performance Comparison are fetched from TWO
+  // separate endpoints so the lighter trend chart renders immediately and never waits
+  // on the heavier route-performance aggregation. The trend buckets orders over the
+  // delivery-target date window (default: last 7 days); "delivered" counts orders
+  // carrying a PODcompletion / DeliveryDeparture / DeliveryArrival timestamp. Route
+  // performance groups all orders by driver (one route per driver, overall) and compares
+  // each route's expected pace (% of its delivery window elapsed) vs actual pace.
+  const { handle_get_reports_trend_req, handle_get_route_performance_req } =
+    HandleApiRequest();
   const [trend, setTrend] = React.useState<TrendPoint[]>([]);
+  const [routePerformance, setRoutePerformance] = React.useState<RoutePerf[]>([]);
   const [trendLoading, setTrendLoading] = React.useState(true);
+  const [routeLoading, setRouteLoading] = React.useState(true);
 
   React.useEffect(() => {
     let active = true;
@@ -88,6 +78,26 @@ const Reports: React.FC = () => {
         console.error("Error loading daily performance trend:", err);
       } finally {
         if (active) setTrendLoading(false);
+      }
+    })();
+    (async () => {
+      try {
+        setRouteLoading(true);
+        const res = await handle_get_route_performance_req({});
+        if (active && res.success) {
+          setRoutePerformance(
+            (res.body?.routePerformance || []).map((r: any) => ({
+              route: r.route || "-",
+              expected: r.expected || 0,
+              actual: r.actual || 0,
+              atRisk: r.atRisk || 0,
+            }))
+          );
+        }
+      } catch (err) {
+        console.error("Error loading route performance:", err);
+      } finally {
+        if (active) setRouteLoading(false);
       }
     })();
     return () => {
@@ -154,15 +164,24 @@ const Reports: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-4 h-[280px] sm:h-[320px]">
+          <div className="mt-4 h-[300px] sm:h-[360px]">
+            {routeLoading ? (
+              <div className="h-full flex items-center justify-center">
+                <Sentry color="#2b5aac" size={36} speed={1} animating={true} />
+              </div>
+            ) : routePerformance.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-[14px] text-[#888889]">
+                No route data available
+              </div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={routePerformance}
                 barCategoryGap={22}
-                margin={{ top: 6, right: 8, left: -30, bottom: 0 }}
+                margin={{ top: 6, right: 8, left: 4, bottom: 8 }}
               >
                 <defs>
-                  {/* Figma-style vertical gradient bar */}
+                  {/* Figma-style vertical gradient bar for the expected pace */}
                   <linearGradient id="routePerfBar" x1="0" y1="1" x2="0" y2="0">
                     <stop offset="0%" stopColor="#01daae" />
                     <stop offset="100%" stopColor="#0882df" />
@@ -176,13 +195,20 @@ const Reports: React.FC = () => {
                 />
                 <XAxis
                   dataKey="route"
-                  tick={{ fontSize: 11, fill: "#888889" }}
-                  interval="preserveStartEnd"
+                  tick={{ fontSize: 10, fill: "#888889" }}
+                  interval={0}
                   axisLine={false}
                   tickLine={false}
                   tickMargin={10}
+                  angle={-35}
+                  textAnchor="end"
+                  height={84}
+                  tickFormatter={(v: string) =>
+                    v && v.length > 14 ? `${v.slice(0, 13)}…` : v
+                  }
                 />
                 <YAxis
+                  width={42}
                   tick={{ fontSize: 11, fill: "#888889" }}
                   domain={[0, 100]}
                   ticks={[0, 25, 50, 75, 100]}
@@ -191,6 +217,7 @@ const Reports: React.FC = () => {
                   tickLine={false}
                 />
                 <Tooltip
+                  formatter={(v: any, name: any) => [`${v}%`, name]}
                   contentStyle={{
                     background: "#fff",
                     border: "0",
@@ -199,15 +226,30 @@ const Reports: React.FC = () => {
                     fontSize: "12px",
                   }}
                 />
-                {/* One bar per route, gradient fill like Figma */}
+                {/* Expected pace (gradient) vs actual pace; actual turns orange when the route is at risk */}
                 <Bar
                   dataKey="expected"
+                  name="Expected Pace"
                   fill="url(#routePerfBar)"
                   radius={[6, 6, 0, 0]}
-                  barSize={36}
+                  barSize={16}
                 />
+                <Bar
+                  dataKey="actual"
+                  name="Actual Pace"
+                  radius={[6, 6, 0, 0]}
+                  barSize={16}
+                >
+                  {routePerformance.map((r, i) => (
+                    <Cell
+                      key={i}
+                      fill={r.atRisk ? "#ffa600" : "#01daae"}
+                    />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 
