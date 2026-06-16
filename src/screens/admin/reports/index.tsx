@@ -1,4 +1,5 @@
 import React from "react";
+import { Icon } from "@iconify/react";
 import { ICONS } from "@/contants/icons";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
 import { Sentry } from "react-activity";
@@ -58,6 +59,7 @@ const Reports: React.FC = () => {
   const [routePerformance, setRoutePerformance] = React.useState<RoutePerf[]>([]);
   const [trendLoading, setTrendLoading] = React.useState(true);
   const [routeLoading, setRouteLoading] = React.useState(true);
+  const [routeView, setRouteView] = React.useState<"chart" | "list">("chart");
 
   React.useEffect(() => {
     let active = true;
@@ -196,116 +198,82 @@ const Reports: React.FC = () => {
 
       {/* Top row */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4">
-        {/* Bar chart card */}
+        {/* Daily Performance Trend (replaces Route Performance Comparison) */}
         <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="text-[16px] sm:text-[18px] font-bold text-[#070f1b]">
-              Route Performance Comparison
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[#070f1b]">
-              <div className="flex items-center gap-2">
-                <span className="w-[10px] h-[10px] rounded-full bg-[#0882df]" />
-                Expected Pace
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-[10px] h-[10px] rounded-full bg-[#01daae]" />
-                Actual Pace
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-[10px] h-[10px] rounded-full bg-[#ffa600]" />
-                At Risk
-              </div>
-            </div>
+          <div className="text-[16px] sm:text-[18px] font-bold text-[#070f1b]">
+            Daily Performance Trend
           </div>
 
           <div className="mt-4 h-[300px] sm:h-[360px]">
-            {routeLoading ? (
+            {trendLoading ? (
               <div className="h-full flex items-center justify-center">
                 <Sentry color="#2b5aac" size={36} speed={1} animating={true} />
               </div>
-            ) : routePerformance.length === 0 ? (
+            ) : trend.length === 0 ? (
               <div className="h-full flex items-center justify-center text-[14px] text-[#888889]">
-                No route data available
+                No delivery data for this period
               </div>
             ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={routePerformance}
-                barCategoryGap={22}
-                margin={{ top: 6, right: 8, left: 4, bottom: 8 }}
-              >
-                <defs>
-                  {/* Figma-style vertical gradient bar for the expected pace */}
-                  <linearGradient id="routePerfBar" x1="0" y1="1" x2="0" y2="0">
-                    <stop offset="0%" stopColor="#01daae" />
-                    <stop offset="100%" stopColor="#0882df" />
-                  </linearGradient>
-                </defs>
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trend} margin={{ left: -30 }}>
+                  <defs>
+                    <linearGradient id="deliveredFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#01daae" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="#01daae" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="undeliveredFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#f04949" stopOpacity={0.16} />
+                      <stop offset="100%" stopColor="#f04949" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
 
-                <CartesianGrid
-                  stroke="#eff1f8"
-                  vertical={false}
-                  strokeDasharray="3 3"
-                />
-                <XAxis
-                  dataKey="route"
-                  tick={{ fontSize: 10, fill: "#888889" }}
-                  interval={0}
-                  axisLine={false}
-                  tickLine={false}
-                  tickMargin={10}
-                  angle={-35}
-                  textAnchor="end"
-                  height={84}
-                  tickFormatter={(v: string) =>
-                    v && v.length > 14 ? `${v.slice(0, 13)}…` : v
-                  }
-                />
-                <YAxis
-                  width={42}
-                  tick={{ fontSize: 11, fill: "#888889" }}
-                  domain={[0, 100]}
-                  ticks={[0, 25, 50, 75, 100]}
-                  tickFormatter={(v) => `${v}%`}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  formatter={(v: any, name: any) => [`${v}%`, name]}
-                  contentStyle={{
-                    background: "#fff",
-                    border: "0",
-                    borderRadius: "10px",
-                    boxShadow: "0px 0px 14px rgba(20,34,66,0.18)",
-                    fontSize: "12px",
-                  }}
-                />
-                {/* Expected pace (gradient) vs actual pace vs at-risk %, all on the 0..100 axis */}
-                <Bar
-                  dataKey="expected"
-                  name="Expected Pace"
-                  fill="url(#routePerfBar)"
-                  radius={[6, 6, 0, 0]}
-                  barSize={16}
-                />
-                <Bar
-                  dataKey="actual"
-                  name="Actual Pace"
-                  fill="#01daae"
-                  radius={[6, 6, 0, 0]}
-                  barSize={16}
-                />
-                <Bar
-                  dataKey="atRisk"
-                  name="At Risk"
-                  fill="#ffa600"
-                  radius={[6, 6, 0, 0]}
-                  barSize={16}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+                  <CartesianGrid stroke="#eff1f8" vertical={false} />
+                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#888889" }} />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: "#888889" }}
+                    domain={[0, trendMax]}
+                    allowDecimals={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      background: "#fff",
+                      border: "0",
+                      borderRadius: "10px",
+                      boxShadow: "0px 0px 14px rgba(20,34,66,0.18)",
+                      fontSize: "12px",
+                    }}
+                  />
+
+                  <Area
+                    type="monotone"
+                    dataKey="delivered"
+                    name="Delivered"
+                    stroke="#01daae"
+                    fill="url(#deliveredFill)"
+                    strokeWidth={2}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="undelivered"
+                    name="Undelivered"
+                    stroke="#f04949"
+                    fill="url(#undeliveredFill)"
+                    strokeWidth={2}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
             )}
+          </div>
+
+          <div className="mt-3 flex items-center justify-center gap-6 text-[12px] text-[#070f1b]">
+            <div className="flex items-center gap-2">
+              <span className="w-[10px] h-[10px] rounded-full bg-[#01daae]" />
+              Delivered
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-[10px] h-[10px] rounded-full bg-[#f04949]" />
+              Undelivered
+            </div>
           </div>
         </div>
 
@@ -385,86 +353,173 @@ const Reports: React.FC = () => {
         </div>
       </div>
 
-      {/* Trend card */}
+      {/* Route Performance Comparison (full width, below) */}
       <div className="bg-white border border-[#eff1f8] rounded-[16px] p-4 sm:p-6">
-        <div className="text-[16px] sm:text-[18px] font-bold text-[#070f1b]">
-          Daily Performance Trend
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="text-[16px] sm:text-[18px] font-bold text-[#070f1b]">
+            Route Performance Comparison
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[#070f1b]">
+            <div className="flex items-center gap-2">
+              <span className="w-[10px] h-[10px] rounded-full bg-[#0882df]" />
+              Expected Pace
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-[10px] h-[10px] rounded-full bg-[#01daae]" />
+              Actual Pace
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-[10px] h-[10px] rounded-full bg-[#ffa600]" />
+              At Risk
+            </div>
+
+            {/* Chart / List view toggle */}
+            <div className="flex items-center rounded-[8px] border border-[#eff1f8] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setRouteView("chart")}
+                className={`flex items-center gap-1 px-3 h-8 text-[12px] ${
+                  routeView === "chart"
+                    ? "bg-[#0882df] text-white"
+                    : "bg-white text-[#888889]"
+                }`}
+              >
+                <Icon icon="mdi:chart-bar" className="text-[16px]" />
+                Chart
+              </button>
+              <button
+                type="button"
+                onClick={() => setRouteView("list")}
+                className={`flex items-center gap-1 px-3 h-8 text-[12px] ${
+                  routeView === "list"
+                    ? "bg-[#0882df] text-white"
+                    : "bg-white text-[#888889]"
+                }`}
+              >
+                <Icon icon="mdi:format-list-bulleted" className="text-[16px]" />
+                List
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="mt-4 h-[300px] sm:h-[360px]">
-          {trendLoading ? (
+          {routeLoading ? (
             <div className="h-full flex items-center justify-center">
               <Sentry color="#2b5aac" size={36} speed={1} animating={true} />
             </div>
-          ) : trend.length === 0 ? (
+          ) : routePerformance.length === 0 ? (
             <div className="h-full flex items-center justify-center text-[14px] text-[#888889]">
-              No delivery data for this period
+              No route data available
+            </div>
+          ) : routeView === "list" ? (
+            <div className="h-full overflow-y-auto rounded-[10px] border border-[#eff1f8]">
+              <table className="w-full text-[13px]">
+                <thead className="sticky top-0 bg-[#f8f8fa] text-[#888889]">
+                  <tr>
+                    <th className="text-left font-medium px-4 py-2.5">Route</th>
+                    <th className="text-right font-medium px-4 py-2.5">
+                      Expected
+                    </th>
+                    <th className="text-right font-medium px-4 py-2.5">
+                      Actual
+                    </th>
+                    <th className="text-right font-medium px-4 py-2.5">At Risk</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {routePerformance.map((r, i) => (
+                    <tr key={i} className="border-t border-[#eff1f8]">
+                      <td className="px-4 py-2.5 text-[#070f1b]">{r.route}</td>
+                      <td className="px-4 py-2.5 text-right text-[#0882df]">
+                        {r.expected}
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-[#01daae]">
+                        {r.actual}
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-[#ffa600]">
+                        {r.atRisk}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={trend} margin={{ left: -30 }}>
-              <defs>
-                <linearGradient id="deliveredFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#01daae" stopOpacity={0.18} />
-                  <stop offset="100%" stopColor="#01daae" stopOpacity={0.02} />
-                </linearGradient>
-                <linearGradient
-                  id="undeliveredFill"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop offset="0%" stopColor="#f04949" stopOpacity={0.16} />
-                  <stop offset="100%" stopColor="#f04949" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={routePerformance}
+                barCategoryGap={22}
+                margin={{ top: 6, right: 8, left: 4, bottom: 8 }}
+              >
+                <defs>
+                  {/* Figma-style vertical gradient bar for the expected pace */}
+                  <linearGradient id="routePerfBar" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stopColor="#01daae" />
+                    <stop offset="100%" stopColor="#0882df" />
+                  </linearGradient>
+                </defs>
 
-              <CartesianGrid stroke="#eff1f8" vertical={false} />
-              <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#888889" }} />
-              <YAxis
-                tick={{ fontSize: 11, fill: "#888889" }}
-                domain={[0, trendMax]}
-                allowDecimals={false}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "#fff",
-                  border: "0",
-                  borderRadius: "10px",
-                  boxShadow: "0px 0px 14px rgba(20,34,66,0.18)",
-                  fontSize: "12px",
-                }}
-              />
-
-              <Area
-                type="monotone"
-                dataKey="delivered"
-                stroke="#01daae"
-                fill="url(#deliveredFill)"
-                strokeWidth={2}
-              />
-              <Area
-                type="monotone"
-                dataKey="undelivered"
-                stroke="#f04949"
-                fill="url(#undeliveredFill)"
-                strokeWidth={2}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+                <CartesianGrid
+                  stroke="#eff1f8"
+                  vertical={false}
+                  strokeDasharray="3 3"
+                />
+                <XAxis
+                  dataKey="route"
+                  tick={{ fontSize: 10, fill: "#888889" }}
+                  interval={0}
+                  axisLine={false}
+                  tickLine={false}
+                  tickMargin={10}
+                  angle={-35}
+                  textAnchor="end"
+                  height={84}
+                  tickFormatter={(v: string) =>
+                    v && v.length > 14 ? `${v.slice(0, 13)}…` : v
+                  }
+                />
+                <YAxis
+                  width={42}
+                  tick={{ fontSize: 11, fill: "#888889" }}
+                  allowDecimals={false}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "#fff",
+                    border: "0",
+                    borderRadius: "10px",
+                    boxShadow: "0px 0px 14px rgba(20,34,66,0.18)",
+                    fontSize: "12px",
+                  }}
+                />
+                <Bar
+                  dataKey="expected"
+                  name="Expected Pace"
+                  fill="url(#routePerfBar)"
+                  radius={[6, 6, 0, 0]}
+                  barSize={16}
+                />
+                <Bar
+                  dataKey="actual"
+                  name="Actual Pace"
+                  fill="#01daae"
+                  radius={[6, 6, 0, 0]}
+                  barSize={16}
+                />
+                <Bar
+                  dataKey="atRisk"
+                  name="At Risk"
+                  fill="#ffa600"
+                  radius={[6, 6, 0, 0]}
+                  barSize={16}
+                />
+              </BarChart>
+            </ResponsiveContainer>
           )}
-        </div>
-
-        <div className="mt-3 flex items-center justify-center gap-6 text-[12px] text-[#070f1b]">
-          <div className="flex items-center gap-2">
-            <span className="w-[10px] h-[10px] rounded-full bg-[#01daae]" />
-            Delivered
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-[10px] h-[10px] rounded-full bg-[#f04949]" />
-            Undelivered
-          </div>
         </div>
       </div>
     </div>

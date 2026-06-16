@@ -20,6 +20,7 @@ import HandleApiRequest from "@common/methods/axios/handle_requests";
 import { Sentry } from "react-activity";
 
 type AreaPerformance = {
+  code: string;
   name: string;
   expected: number;
   actual: number;
@@ -92,6 +93,7 @@ const Dashboard: React.FC = () => {
         if (Array.isArray(res.body?.areaPerformance)) {
           setChartData(
             res.body.areaPerformance.map((a: any) => ({
+              code: a.code || a.name || "N/A",
               name: a.name || "Unknown",
               expected: a.expected || 0,
               actual: a.actual || 0,
@@ -354,18 +356,20 @@ const Dashboard: React.FC = () => {
               >
                 <CartesianGrid stroke="#eff1f8" vertical={false} />
                 <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11, fill: "#888889" }}
-                  interval="preserveStartEnd"
-                  tickFormatter={(v) =>
-                    typeof v === "string" ? v.slice(0, 8) : String(v)
-                  }
-                  angle={-35}
-                  textAnchor="end"
-                  height={70}
+                  dataKey="code"
+                  tick={{ fontSize: 12, fill: "#888889" }}
+                  interval={0}
+                  angle={0}
+                  textAnchor="middle"
+                  height={40}
                 />
-                <YAxis tick={{ fontSize: 12, fill: "#888889" }} />
+                <YAxis tick={{ fontSize: 12, fill: "#888889" }} allowDecimals={false} />
                 <Tooltip
+                  /* x-axis shows the state symbol (FL); tooltip shows the full name */
+                  labelFormatter={(code) => {
+                    const row = chartData.find((d) => d.code === code);
+                    return row ? row.name : code;
+                  }}
                   contentStyle={{
                     background: "#fff",
                     border: "0",
@@ -374,9 +378,9 @@ const Dashboard: React.FC = () => {
                     fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="expected" fill="#0882df" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="actual" fill="#01daae" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="atRisk" fill="#ffa600" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="expected" name="Expected" fill="#0882df" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="actual" name="Actual" fill="#01daae" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="atRisk" name="At Risk" fill="#ffa600" radius={[4, 4, 0, 0]} />
               </RechartsBarChart>
             </ResponsiveContainer>
             )}
