@@ -105,6 +105,55 @@ const Reports: React.FC = () => {
     };
   }, []);
 
+  // Export the dynamic report data (Route Performance + Daily Performance Trend) as a
+  // single CSV with two labelled sections.
+  const handleExport = () => {
+    if (!routePerformance.length && !trend.length) return;
+
+    const escape = (val: any) => {
+      const str = val === null || val === undefined ? "" : String(val);
+      if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+      return str;
+    };
+    const line = (cells: any[]) => cells.map(escape).join(",");
+
+    const sections: string[] = [];
+
+    if (routePerformance.length) {
+      sections.push(
+        [
+          "Route Performance Comparison",
+          line(["Route", "Expected Pace", "Actual Pace", "At Risk"]),
+          ...routePerformance.map((r) =>
+            line([r.route, r.expected, r.actual, r.atRisk])
+          ),
+        ].join("\n")
+      );
+    }
+
+    if (trend.length) {
+      sections.push(
+        [
+          "Daily Performance Trend",
+          line(["Day", "Delivered", "Undelivered"]),
+          ...trend.map((p) => line([p.day, p.delivered, p.undelivered])),
+        ].join("\n")
+      );
+    }
+
+    const csv = sections.join("\n\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.download = `reports-${stamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   // Cap the Y axis to a sensible round number above the largest data point so the
   // dynamic data fills the chart nicely (instead of a fixed 0–100 domain).
   const trendMax = React.useMemo(() => {
@@ -132,7 +181,13 @@ const Reports: React.FC = () => {
 
         <button
           type="button"
-          className="h-10 rounded-[10px] px-4 bg-[#f8f8fa] border border-black/5 flex items-center justify-center gap-2 w-full sm:w-auto"
+          onClick={handleExport}
+          disabled={
+            trendLoading ||
+            routeLoading ||
+            (!routePerformance.length && !trend.length)
+          }
+          className="h-10 rounded-[10px] px-4 bg-[#f8f8fa] border border-black/5 flex items-center justify-center gap-2 w-full sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <img src={ICONS.export} alt="export" className="w-[18px] h-[18px]" />
           <span className="text-[13px] font-medium text-[#888889]">Export</span>
@@ -226,7 +281,7 @@ const Reports: React.FC = () => {
                     fontSize: "12px",
                   }}
                 />
-                {/* Expected pace (gradient) vs actual pace; actual turns orange when the route is at risk */}
+                {/* Expected pace (gradient) vs actual pace vs at-risk %, all on the 0..100 axis */}
                 <Bar
                   dataKey="expected"
                   name="Expected Pace"
@@ -237,16 +292,17 @@ const Reports: React.FC = () => {
                 <Bar
                   dataKey="actual"
                   name="Actual Pace"
+                  fill="#01daae"
                   radius={[6, 6, 0, 0]}
                   barSize={16}
-                >
-                  {routePerformance.map((r, i) => (
-                    <Cell
-                      key={i}
-                      fill={r.atRisk ? "#ffa600" : "#01daae"}
-                    />
-                  ))}
-                </Bar>
+                />
+                <Bar
+                  dataKey="atRisk"
+                  name="At Risk"
+                  fill="#ffa600"
+                  radius={[6, 6, 0, 0]}
+                  barSize={16}
+                />
               </BarChart>
             </ResponsiveContainer>
             )}

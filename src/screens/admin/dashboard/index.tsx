@@ -17,6 +17,14 @@ import {
 import { ICONS } from "@/contants/icons";
 import { useNavigate } from "react-router-dom";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
+
+type AreaPerformance = {
+  name: string;
+  expected: number;
+  actual: number;
+  atRisk: number;
+};
 
 type RouteRow = {
   driverId: string;
@@ -59,6 +67,7 @@ const Dashboard: React.FC = () => {
   const { handle_get_dashboard_routes_req } = HandleApiRequest();
   const [routes, setRoutes] = React.useState<RouteRow[]>([]);
   const [routesLoading, setRoutesLoading] = React.useState(true);
+  const [chartData, setChartData] = React.useState<AreaPerformance[]>([]);
   const [stats, setStats] = React.useState<DashboardStats>({
     onTimePerformance: 0,
     grossProfit: 0,
@@ -79,6 +88,16 @@ const Dashboard: React.FC = () => {
             grossProfit: res.body.stats.grossProfit || 0,
             atRiskDeliveries: res.body.stats.atRiskDeliveries || 0,
           });
+        }
+        if (Array.isArray(res.body?.areaPerformance)) {
+          setChartData(
+            res.body.areaPerformance.map((a: any) => ({
+              name: a.name || "Unknown",
+              expected: a.expected || 0,
+              actual: a.actual || 0,
+              atRisk: a.atRisk || 0,
+            }))
+          );
         }
         if (res.success && Array.isArray(res.body?.routes)) {
           const mapped = res.body.routes.map((r: any) => ({
@@ -109,20 +128,6 @@ const Dashboard: React.FC = () => {
       cancelled = true;
     };
   }, []);
-
-  const chartData = [
-    { name: "Philadelphia", expected: 18, actual: 12, atRisk: 6 },
-    { name: "Miami", expected: 6, actual: 3, atRisk: 2 },
-    { name: "Charlotte", expected: 8, actual: 4, atRisk: 3 },
-    { name: "Raleigh", expected: 10, actual: 8, atRisk: 2 },
-    { name: "Nashville", expected: 12, actual: 6, atRisk: 1 },
-    { name: "Harrisburg", expected: 9, actual: 2, atRisk: 1 },
-    { name: "Orlando", expected: 7, actual: 10, atRisk: 2 },
-    { name: "Louisville", expected: 6, actual: 7, atRisk: 2 },
-    { name: "Chicago", expected: 11, actual: 8, atRisk: 1 },
-    { name: "Delaware", expected: 10, actual: 9, atRisk: 1 },
-    { name: "Cleveland", expected: 7, actual: 8, atRisk: 1 },
-  ];
 
   const compliance = React.useMemo(
     () => ({
@@ -304,7 +309,7 @@ const Dashboard: React.FC = () => {
       </div>
 
       {/* Overview stats */}
-      <Stats stats={stats} />
+      <Stats stats={stats} loading={routesLoading} />
 
       {/* Charts */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
@@ -330,6 +335,15 @@ const Dashboard: React.FC = () => {
           </div>
 
           <div className="h-[280px] sm:h-[320px]">
+            {routesLoading ? (
+              <div className="h-full flex items-center justify-center">
+                <Sentry color="#2b5aac" size={40} speed={1} animating={true} />
+              </div>
+            ) : chartData.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-[14px] text-[#888889]">
+                No area performance data for today
+              </div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <RechartsBarChart
                 data={chartData}
@@ -365,6 +379,7 @@ const Dashboard: React.FC = () => {
                 <Bar dataKey="atRisk" fill="#ffa600" radius={[4, 4, 0, 0]} />
               </RechartsBarChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -467,7 +482,12 @@ const Dashboard: React.FC = () => {
 
         {/* Mobile/tablet card list */}
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
-          {routes.map((r) => (
+          {routesLoading && (
+            <div className="py-8 flex items-center justify-center">
+              <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
+            </div>
+          )}
+          {!routesLoading && routes.map((r) => (
             <div
               key={r.driverId}
               className="border border-[#eff1f8] rounded-[14px] p-4"
@@ -541,6 +561,11 @@ const Dashboard: React.FC = () => {
               data={routes}
               responsive
               progressPending={routesLoading}
+              progressComponent={
+                <div className="py-10 flex items-center justify-center">
+                  <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
+                </div>
+              }
               className="modern-data-table"
               noDataComponent={
                 <div className="text-center py-5 flex flex-col items-center justify-center">

@@ -9,9 +9,16 @@ export type DashboardStats = {
 
 const formatCurrency = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
-const Stats = ({ stats }: { stats: DashboardStats }) => {
+const Stats = ({
+  stats,
+  loading = false,
+}: {
+  stats: DashboardStats;
+  loading?: boolean;
+}) => {
   return (
     <StatsCardsGrid
+      loading={loading}
       cards={[
         {
           label: "On-Time Performance",
