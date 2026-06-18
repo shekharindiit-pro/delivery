@@ -3,7 +3,13 @@ import { Icon } from "@iconify/react";
 
 export type DateFilter = "Today" | "This Week" | "This Month" | "Custom";
 
-type StatusFilter = "All" | "At Risk" | "On Track" | "Completed" | "Delayed";
+type StatusFilter =
+  | "All"
+  | "At Risk"
+  | "On Track"
+  | "Completed"
+  | "Delayed"
+  | "Behind Pace";
 
 type BasePopoverProps = {
   open: boolean;
@@ -98,6 +104,9 @@ export type OrderDeliveryStatus =
 
 export type OrderDeliveryStatusFilter = "All" | OrderDeliveryStatus;
 
+// Deadline-based route/order status (same set used on the dashboard & routes pages).
+export type RouteStatusFilter = "All" | "At Risk" | "On Track" | "Completed" | "Delayed";
+
 export type ServiceType =
   | "Dedicated Personnel"
   | "Linehaul"
@@ -155,31 +164,55 @@ export const RouteDetailsFiltersPopover: React.FC<{
   onOpenChange: (open: boolean) => void;
   statusValue: OrderDeliveryStatusFilter;
   serviceTypeValue: ServiceTypeFilter;
+  routeStatusValue: RouteStatusFilter;
   onApply: (next: {
     status: OrderDeliveryStatusFilter;
     serviceType: ServiceTypeFilter;
+    routeStatus: RouteStatusFilter;
   }) => void;
 }> = ({
   open,
   onOpenChange,
   statusValue,
   serviceTypeValue,
+  routeStatusValue,
   onApply,
 }) => {
   const [draftStatus, setDraftStatus] =
     React.useState<OrderDeliveryStatusFilter>(statusValue);
   const [draftServiceType, setDraftServiceType] =
     React.useState<ServiceTypeFilter>(serviceTypeValue);
+  const [draftRouteStatus, setDraftRouteStatus] =
+    React.useState<RouteStatusFilter>(routeStatusValue);
 
   React.useEffect(() => {
     if (!open) return;
     setDraftStatus(statusValue);
     setDraftServiceType(serviceTypeValue);
-  }, [open, statusValue, serviceTypeValue]);
+    setDraftRouteStatus(routeStatusValue);
+  }, [open, statusValue, serviceTypeValue, routeStatusValue]);
 
   return (
     <BasePopover open={open} onOpenChange={onOpenChange} className="sm:w-[340px]">
       <div className="p-4 sm:p-5 flex flex-col gap-6 text-[14px] sm:text-[16px] text-[#070f1b]">
+        <div className="flex flex-col gap-4">
+          <div className="text-[14px] sm:text-[16px] font-bold text-[#070f1b]">
+            Filter by Route Status
+          </div>
+          <div className="flex flex-col gap-4">
+            {(
+              ["All", "At Risk", "On Track", "Completed", "Delayed"] as const
+            ).map((opt) => (
+              <CheckboxRow
+                key={opt}
+                label={opt}
+                selected={opt === draftRouteStatus}
+                onSelect={() => setDraftRouteStatus(opt)}
+              />
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-col gap-4">
           <div className="text-[14px] sm:text-[16px] font-bold text-[#070f1b]">
             Filter by Status
@@ -237,11 +270,16 @@ export const RouteDetailsFiltersPopover: React.FC<{
         onClear={() => {
           setDraftStatus("All");
           setDraftServiceType("All");
-          onApply({ status: "All", serviceType: "All" });
+          setDraftRouteStatus("All");
+          onApply({ status: "All", serviceType: "All", routeStatus: "All" });
           onOpenChange(false);
         }}
         onApply={() => {
-          onApply({ status: draftStatus, serviceType: draftServiceType });
+          onApply({
+            status: draftStatus,
+            serviceType: draftServiceType,
+            routeStatus: draftRouteStatus,
+          });
           onOpenChange(false);
         }}
       />
@@ -327,7 +365,8 @@ export const UsersFilterOptionsPopover: React.FC<{
 const FooterButtons: React.FC<{
   onClear: () => void;
   onApply: () => void;
-}> = ({ onClear, onApply }) => {
+  disableApply?: boolean;
+}> = ({ onClear, onApply, disableApply = false }) => {
   return (
     <div className="grid grid-cols-2 w-full">
       <button
@@ -340,7 +379,8 @@ const FooterButtons: React.FC<{
       <button
         type="button"
         onClick={onApply}
-        className="h-12 border-t border-black/10 text-[15px] font-semibold text-[#0882df]"
+        disabled={disableApply}
+        className="h-12 border-t border-black/10 text-[15px] font-semibold text-[#0882df] disabled:opacity-40 disabled:cursor-not-allowed"
       >
         Apply
       </button>
@@ -579,11 +619,12 @@ export const SortByPopover: React.FC<{
         </button>
         <button
           type="button"
+          disabled={draft === "Custom" && !customDate}
           onClick={() => {
             onApply(draft, customDate);
             onOpenChange(false);
           }}
-          className="h-12 text-[14px] font-semibold text-[#0882df] hover:bg-[#f0f9ff] transition-colors whitespace-nowrap"
+          className="h-12 text-[14px] font-semibold text-[#0882df] hover:bg-[#f0f9ff] transition-colors whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         >
           Apply
         </button>
@@ -614,6 +655,12 @@ export const RoutesFiltersPopover: React.FC<{
     setDraftDate(dateValue);
   }, [open, statusValue, dateValue]);
 
+  // "Behind Pace" is a live "right now" check → it only makes sense for TODAY, so the
+  // date filter is locked to Today while it's selected.
+  const isBehindPace = draftStatus === "Behind Pace";
+  // Custom date must be picked before Apply is allowed.
+  const customMissing = !isBehindPace && draftDate === "Custom" && !customDate;
+
   return (
     <BasePopover
       open={open}
@@ -627,13 +674,27 @@ export const RoutesFiltersPopover: React.FC<{
           </div>
           <div className="flex flex-col gap-4 w-full">
             {(
-              ["All", "At Risk", "On Track", "Completed", "Delayed"] as const
+              [
+                "All",
+                "At Risk",
+                "On Track",
+                "Completed",
+                "Delayed",
+                "Behind Pace",
+              ] as const
             ).map((opt) => (
               <CheckboxRow
                 key={opt}
                 label={opt}
                 selected={opt === draftStatus}
-                onSelect={() => setDraftStatus(opt)}
+                onSelect={() => {
+                  setDraftStatus(opt);
+                  // Behind Pace forces Today (no other date range applies).
+                  if (opt === "Behind Pace") {
+                    setDraftDate("Today");
+                    setCustomDate("");
+                  }
+                }}
               />
             ))}
           </div>
@@ -643,7 +704,16 @@ export const RoutesFiltersPopover: React.FC<{
           <div className="text-[14px] sm:text-[16px] font-bold text-[#070f1b]">
             Filter by Date
           </div>
-          <div className="flex flex-col gap-4 w-full">
+          {isBehindPace && (
+            <div className="text-[12px] text-[#888889] -mt-2">
+              "Behind Pace" applies to today only.
+            </div>
+          )}
+          <div
+            className={`flex flex-col gap-4 w-full ${
+              isBehindPace ? "opacity-50 pointer-events-none" : ""
+            }`}
+          >
             {(["Today", "This Week", "This Month", "Custom"] as const).map(
               (opt) => (
                 <RadioRow
@@ -657,7 +727,7 @@ export const RoutesFiltersPopover: React.FC<{
             <DatePickerRow
               value={customDate}
               onChange={setCustomDate}
-              enabled={draftDate === "Custom"}
+              enabled={draftDate === "Custom" && !isBehindPace}
               onInteract={() => setDraftDate("Custom")}
             />
           </div>
@@ -665,6 +735,7 @@ export const RoutesFiltersPopover: React.FC<{
       </div>
 
       <FooterButtons
+        disableApply={customMissing}
         onClear={() => {
           setDraftStatus("All");
           setDraftDate("Today");
@@ -758,6 +829,7 @@ export const OrdersFiltersPopover: React.FC<{
       </div>
 
       <FooterButtons
+        disableApply={draftDate === "Custom" && !customDate}
         onClear={() => {
           setDraftStatus("All");
           setDraftDate("Today");

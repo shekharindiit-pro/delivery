@@ -7,10 +7,11 @@ import { Icon } from "@iconify/react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { StatsCardsGrid } from "@/components/StatsCardsGrid";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { useAuth } from "@/contexts/AuthContext";
 import { Sentry } from "react-activity";
 
 type RouteStatus = "At Risk" | "On Track" | "Delayed" | "Completed";
-type StatusFilter = "All" | RouteStatus;
+type StatusFilter = "All" | RouteStatus | "Behind Pace";
 type DateFilter = "Today" | "This Week" | "This Month" | "Custom";
 
 type RouteRow = {
@@ -72,7 +73,14 @@ const RoutesScreen: React.FC = () => {
   );
   const [totalRoutes, setTotalRoutes] = React.useState(0);
 
-  const { handle_get_driver_routes_req } = HandleApiRequest();
+  const {
+    handle_get_driver_routes_req,
+    handle_get_area_manager_driver_routes_req,
+  } = HandleApiRequest();
+  const { user } = useAuth();
+  // Area Manager pulls routes from its OWN controller (assigned-site scoped); Admin/VP use
+  // the admin endpoint. Role-based so each role only hits the API it's authorized for.
+  const isAreaManager = user?.role?.name === "Area Manager";
 
   // Keep the URL in sync with the active filters/search so they stay applied
   // when returning to this listing (e.g. via the back button from route details).
@@ -111,7 +119,10 @@ const RoutesScreen: React.FC = () => {
               : {}),
           },
         };
-        const response = await handle_get_driver_routes_req(payload);
+        const fetchRoutesReq = isAreaManager
+          ? handle_get_area_manager_driver_routes_req
+          : handle_get_driver_routes_req;
+        const response = await fetchRoutesReq(payload);
         if (response.success) {
           const apiRoutes = (response.body?.routes || []).map((r: any) => ({
             driverId: r.driverId,
@@ -206,53 +217,89 @@ const RoutesScreen: React.FC = () => {
 
   const totals = serverTotals;
 
-  const handleExport = () => {
-    if (!filteredRoutes.length) return;
+  const [exporting, setExporting] = React.useState(false);
 
-    const headers = [
-      "Driver",
-      "Email",
-      "Packages",
-      "Delivered",
-      "Progress %",
-      "Delivered per hour",
-      "Site",
-      "Status",
-    ];
+  const handleExport = async () => {
+    if (!totalRoutes || exporting) return;
 
-    const escape = (val: any) => {
-      const str = val === null || val === undefined ? "" : String(val);
-      if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
-      return str;
-    };
+    try {
+      setExporting(true);
 
-    const rows = filteredRoutes.map((r) => {
-      const [delivered = "", total = ""] = (r.packagesText || "")
-        .replace(" packages", "")
-        .split("/");
-      return [
-        r.driverName,
-        r.driverEmail,
-        total,
-        delivered,
-        r.progressPct,
-        r.deliveredPerHour,
-        r.location,
-        r.status,
-      ].map(escape).join(",");
-    });
+      // Export ALL records that match the current filters — not just the loaded page.
+      // Re-fetch with perPage = total so every filtered route is included.
+      const payload: any = {
+        status: filter,
+        page: 1,
+        perPage: totalRoutes,
+        search: appliedSearchRef.current,
+        sites: selectedSites,
+        dateFilter: {
+          type: dateFilter,
+          ...(dateFilter === "Custom" && customDate
+            ? { customFromDate: customDate, customToDate: customDate }
+            : {}),
+        },
+      };
+      const fetchRoutesReq = isAreaManager
+        ? handle_get_area_manager_driver_routes_req
+        : handle_get_driver_routes_req;
+      const response = await fetchRoutesReq(payload);
+      const allRoutes: any[] = response.success
+        ? response.body?.routes || []
+        : [];
+      if (!allRoutes.length) return;
 
-    const csv = [headers.map(escape).join(","), ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const stamp = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.download = `routes-${stamp}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+      const headers = [
+        "Driver",
+        "Email",
+        "Packages",
+        "Delivered",
+        "Progress %",
+        "Delivered per hour",
+        "Site",
+        "Status",
+      ];
+
+      const escape = (val: any) => {
+        const str = val === null || val === undefined ? "" : String(val);
+        if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+        return str;
+      };
+
+      const rows = allRoutes.map((r) => {
+        const [delivered = "", total = ""] = (r.packagesText || "")
+          .replace(" packages", "")
+          .split("/");
+        return [
+          r.driverName,
+          r.driverEmail,
+          total,
+          delivered,
+          r.progressPct,
+          r.deliveredPerHour,
+          r.location,
+          r.status,
+        ]
+          .map(escape)
+          .join(",");
+      });
+
+      const csv = [headers.map(escape).join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const stamp = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `routes-${stamp}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Export failed:", err);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const columns = React.useMemo(
@@ -543,11 +590,15 @@ const RoutesScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleExport}
-              disabled={!filteredRoutes.length}
+              disabled={!totalRoutes || exporting}
               className="h-[44px] w-full sm:w-auto rounded-[12px] border border-[#eff1f8] px-4 flex items-center gap-2 text-[14px] text-[#888889] bg-[#F8F8FA] disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <img src={ICONS.export} alt="export" className="w-5 h-5" />
-              Export
+              {exporting ? (
+                <Icon icon="mdi:loading" className="text-[20px] animate-spin" />
+              ) : (
+                <img src={ICONS.export} alt="export" className="w-5 h-5" />
+              )}
+              {exporting ? "Exporting..." : "Export"}
             </button>
           </div>
         </div>

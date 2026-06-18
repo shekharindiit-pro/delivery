@@ -56,11 +56,17 @@ const routeStatusMeta = (s: string): { label: string; bg: string; text: string }
   }
 };
 
-const formatTime = (iso?: string | null): string => {
+// completion times are true UTC instants; render them in the admin's timezone
+// (IANA string sent by the backend), NOT the browser's local zone.
+const formatTime = (iso?: string | null, tz?: string): string => {
   if (!iso) return "-";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "-";
-  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return d.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    ...(tz ? { timeZone: tz } : {}),
+  });
 };
 
 const Dashboard: React.FC = () => {
@@ -74,6 +80,7 @@ const Dashboard: React.FC = () => {
     grossProfit: 0,
     atRiskDeliveries: 0,
   });
+  const [behindPaceRoutes, setBehindPaceRoutes] = React.useState(0);
 
   // Single dashboard call: returns both the at-risk routes and the overview stats
   React.useEffect(() => {
@@ -90,6 +97,7 @@ const Dashboard: React.FC = () => {
             atRiskDeliveries: res.body.stats.atRiskDeliveries || 0,
           });
         }
+        setBehindPaceRoutes(res.body?.behindPaceRoutes || 0);
         if (Array.isArray(res.body?.areaPerformance)) {
           setChartData(
             res.body.areaPerformance.map((a: any) => ({
@@ -102,6 +110,7 @@ const Dashboard: React.FC = () => {
           );
         }
         if (res.success && Array.isArray(res.body?.routes)) {
+          const adminTz: string | undefined = res.body?.timeZone;
           const mapped = res.body.routes.map((r: any) => ({
             driverId: r.driverId,
             driverName: r.driverName || "Unknown",
@@ -111,8 +120,8 @@ const Dashboard: React.FC = () => {
             progressColor: r.progressColor,
             deliveredPerHour: r.deliveredPerHour,
             location: r.location,
-            targetCompletion: formatTime(r.targetCompletion),
-            actualCompletion: formatTime(r.actualCompletion),
+            targetCompletion: formatTime(r.targetCompletion, adminTz),
+            actualCompletion: formatTime(r.actualCompletion, adminTz),
             status: routeStatusMeta(r.status),
           })) as RouteRow[];
           setRoutes(mapped);
@@ -280,25 +289,31 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Alert */}
-      <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-3 sm:p-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="w-[35px] h-[35px] bg-[#ffa600] rounded-[6px] flex items-center justify-center">
-            <Icon icon="mdi:alert" className="text-white text-xl" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <div className="text-[12px] font-medium text-[#ffa600]">
-              DDS Next-Day Alert
+      {/* Alert — only when there are behind-pace routes */}
+      {behindPaceRoutes > 0 && (
+        <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-3 sm:p-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-[35px] h-[35px] bg-[#ffa600] rounded-[6px] flex items-center justify-center">
+              <Icon icon="mdi:alert" className="text-white text-xl" />
             </div>
-            <div className="text-[11px] text-[#070f1b]/70">
-              3 routes are behind pace today and may impact next-day readiness.
+            <div className="flex flex-col gap-1">
+              <div className="text-[12px] font-medium text-[#ffa600]">
+                DDS Next-Day Alert
+              </div>
+              <div className="text-[11px] text-[#070f1b]/70">
+                {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"}{" "}
+                behind pace today and may impact next-day readiness.
+              </div>
             </div>
           </div>
+          <button
+            onClick={() => navigate("/admin/routes?status=Behind Pace")}
+            className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#0882df] w-full sm:w-auto"
+          >
+            View Details
+          </button>
         </div>
-        <button className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#0882df] w-full sm:w-auto">
-          View Details
-        </button>
-      </div>
+      )}
 
       {/* Overview header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">

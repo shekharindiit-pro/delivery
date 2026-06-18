@@ -19,6 +19,13 @@ const GET_ALL_DRIVERS = base + "admin/get-all-drivers";
 const GET_DRIVER_BY_ID = base + "admin/get-driver-by-id";
 const GET_DRIVER_ROUTES = base + "admin/get-driver-routes";
 const GET_DASHBOARD_ROUTES = base + "admin/get-dashboard-routes";
+const GET_SITES_PERFORMANCE = base + "admin/get-sites-performance";
+const GET_SITE_DETAILS = base + "admin/get-site-details";
+const GET_AREA_MANAGER_DASHBOARD = base + "area-manager/get-dashboard";
+const GET_AREA_MANAGER_SITE_DETAILS = base + "area-manager/get-site-details";
+const GET_AREA_MANAGER_DRIVER_ROUTES = base + "area-manager/get-driver-routes";
+const GET_AREA_MANAGER_DRIVER_BY_ID = base + "area-manager/get-driver-by-id";
+const GET_AREA_MANAGER_ORDER_BY_ID = base + "area-manager/get-order-by-id";
 const GET_REPORTS_TREND = base + "admin/get-reports-trend";
 const GET_ROUTE_PERFORMANCE = base + "admin/get-route-performance";
 
@@ -42,6 +49,13 @@ export {
   GET_DRIVER_BY_ID,
   GET_DRIVER_ROUTES,
   GET_DASHBOARD_ROUTES,
+  GET_SITES_PERFORMANCE,
+  GET_SITE_DETAILS,
+  GET_AREA_MANAGER_DASHBOARD,
+  GET_AREA_MANAGER_SITE_DETAILS,
+  GET_AREA_MANAGER_DRIVER_ROUTES,
+  GET_AREA_MANAGER_DRIVER_BY_ID,
+  GET_AREA_MANAGER_ORDER_BY_ID,
   GET_REPORTS_TREND,
   GET_ROUTE_PERFORMANCE
 };

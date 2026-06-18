@@ -213,7 +213,7 @@ export function getUserRoleFromName(roleName: string): UserRole {
   switch (roleName) {
     case "Admin":
       return UserRole.ADMIN;
-    case "VP Ops":
+    case "VP of Operations":
       return UserRole.VP_OPS;
     case "Area Manager":
       return UserRole.AREA_MANAGER;

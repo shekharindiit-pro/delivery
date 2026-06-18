@@ -281,7 +281,7 @@ const AdminRoutes = () => {
         }
       />
       <Route
-        path="/vpops-admin/routes/:route"
+        path="/vpops-admin/routes/details/:driverId"
         element={
           <ProtectedRoute requiredPermissions={[Permission.VIEW_ROUTES]}>
             <Layout title={"Routes Management / Route Details"}>
@@ -291,7 +291,7 @@ const AdminRoutes = () => {
         }
       />
       <Route
-        path="/vpops-admin/routes/:route/orders/:orderId"
+        path="/vpops-admin/routes/details/:driverId/orders/:orderId"
         element={
           <ProtectedRoute
             requiredPermissions={[
@@ -506,7 +506,7 @@ const AdminRoutes = () => {
         }
       />
       <Route
-        path="/routes/:route"
+        path="/routes/details/:driverId"
         element={
           <ProtectedRoute requiredPermissions={[Permission.VIEW_ROUTES]}>
             <Layout title={"Routes Management / Route Details"}>
@@ -516,7 +516,7 @@ const AdminRoutes = () => {
         }
       />
       <Route
-        path="/routes/:route/orders/:orderId"
+        path="/routes/details/:driverId/orders/:orderId"
         element={
           <ProtectedRoute
             requiredPermissions={[

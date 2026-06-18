@@ -1,10 +1,12 @@
 import React from "react";
 import { Icon } from "@iconify/react";
 import DataTable from "react-data-table-component";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ICONS } from "@/contants/icons";
 import { StatsCardsGrid } from "@/components/StatsCardsGrid";
 import { DateFilter, SortByPopover } from "@/components/ui/filters-popover";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
 
 type SitePerformanceRow = {
   siteName: string;
@@ -30,93 +32,82 @@ const getScoreColor = (pct: number): string => {
 
 const AreaManagerDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const [timeRange, setTimeRange] = React.useState<DateFilter>("Today");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [timeRange, setTimeRange] = React.useState<DateFilter>(
+    () => (searchParams.get("date") as DateFilter) || "Today"
+  );
+  const [customDate, setCustomDate] = React.useState(
+    () => searchParams.get("customDate") || ""
+  );
   const [timeRangeOpen, setTimeRangeOpen] = React.useState(false);
 
-  // NOTE: Replace with API data once backend endpoints are available.
-  // Matches Figma node 729:7912.
-  const overview = React.useMemo(
-    () => ({
-      totalSites: 5,
-      totalRoutesToday: 59,
-      totalOrders: 1226,
-      overallScorePct: 89,
-      delivered: 984,
-      pending: 242,
-      totalProfitLabel: "$24.2k",
-    }),
-    []
-  );
+  // Persist the date filter in the URL so the back button from a site's details returns
+  // to the dashboard with the same filter applied.
+  React.useEffect(() => {
+    const params: Record<string, string> = {};
+    if (timeRange !== "Today") params.date = timeRange;
+    if (timeRange === "Custom" && customDate) params.customDate = customDate;
+    setSearchParams(params, { replace: true });
+  }, [timeRange, customDate, setSearchParams]);
 
-  // Matches the Sites Performance table in the Figma.
-  const sites: SitePerformanceRow[] = React.useMemo(
-    () => [
-      {
-        siteName: "Philadelphia",
-        totalOrders: 1280,
-        totalRoutes: 18,
-        delivered: 1090,
-        pending: 190,
-        scorePct: 92,
-        profit: 18400,
-      },
-      {
-        siteName: "Miami",
-        totalOrders: 1140,
-        totalRoutes: 16,
-        delivered: 920,
-        pending: 222,
-        scorePct: 82,
-        profit: 16900,
-      },
-      {
-        siteName: "Charlotte",
-        totalOrders: 980,
-        totalRoutes: 14,
-        delivered: 860,
-        pending: 403,
-        scorePct: 45,
-        profit: 14300,
-      },
-      {
-        siteName: "Raleigh",
-        totalOrders: 760,
-        totalRoutes: 11,
-        delivered: 680,
-        pending: 120,
-        scorePct: 42,
-        profit: 11200,
-      },
-      {
-        siteName: "Nashville",
-        totalOrders: 890,
-        totalRoutes: 13,
-        delivered: 770,
-        pending: 421,
-        scorePct: 74,
-        profit: 13600,
-      },
-      {
-        siteName: "Harrisburg",
-        totalOrders: 540,
-        totalRoutes: 15,
-        delivered: 490,
-        pending: 145,
-        scorePct: 82,
-        profit: 8700,
-      },
-      {
-        siteName: "Harrisburg",
-        totalOrders: 540,
-        totalRoutes: 15,
-        delivered: 490,
-        pending: 145,
-        scorePct: 66,
-        profit: 8700,
-      },
-    ],
-    []
-  );
+  const { handle_get_area_manager_dashboard_req } = HandleApiRequest();
+  const [loading, setLoading] = React.useState(true);
+  const [sites, setSites] = React.useState<SitePerformanceRow[]>([]);
+  const [behindPaceRoutes, setBehindPaceRoutes] = React.useState(0);
+  const [stats, setStats] = React.useState({
+    totalSites: 0,
+    totalRoutes: 0,
+    totalOrders: 0,
+    overallScore: 0,
+    delivered: 0,
+    pending: 0,
+    totalProfit: 0,
+  });
+
+  // Live, scoped to THIS area manager's sites (backend reads req.user.site).
+  React.useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        setLoading(true);
+        const res = await handle_get_area_manager_dashboard_req({
+          dateFilter: {
+            type: timeRange,
+            ...(timeRange === "Custom" && customDate
+              ? { customFromDate: customDate, customToDate: customDate }
+              : {}),
+          },
+        });
+        if (cancelled) return;
+        if (res.success) {
+          if (res.body?.stats) setStats(res.body.stats);
+          setSites(res.body?.sites || []);
+          setBehindPaceRoutes(res.body?.behindPaceRoutes || 0);
+        } else {
+          setSites([]);
+        }
+      } catch {
+        if (!cancelled) setSites([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeRange, customDate]);
+
+  const overview = {
+    totalSites: stats.totalSites,
+    totalRoutesToday: stats.totalRoutes,
+    totalOrders: stats.totalOrders,
+    overallScorePct: stats.overallScore,
+    delivered: stats.delivered,
+    pending: stats.pending,
+    totalProfitLabel: formatUsd(stats.totalProfit),
+  };
 
   const statCards = React.useMemo(
     () => [
@@ -165,6 +156,22 @@ const AreaManagerDashboard: React.FC = () => {
       },
     ],
     [overview]
+  );
+
+  // Carry the dashboard's date filter to the site-details page (so View Details opens
+  // with the same range; site-details reads ?date=/?customDate= from the URL).
+  const siteDetailsUrl = React.useCallback(
+    (siteName: string) => {
+      const params = new URLSearchParams();
+      if (timeRange !== "Today") params.set("date", timeRange);
+      if (timeRange === "Custom" && customDate)
+        params.set("customDate", customDate);
+      const qs = params.toString();
+      return `/sites/${encodeURIComponent(siteName)}/site-details${
+        qs ? `?${qs}` : ""
+      }`;
+    },
+    [timeRange, customDate]
   );
 
   const columns = React.useMemo(
@@ -250,11 +257,7 @@ const AreaManagerDashboard: React.FC = () => {
         cell: (row: SitePerformanceRow) => (
           <button
             type="button"
-            onClick={() =>
-              navigate(
-                `/sites/${encodeURIComponent(row.siteName)}/site-details`
-              )
-            }
+            onClick={() => navigate(siteDetailsUrl(row.siteName))}
             className="flex items-center gap-2 text-[14px] text-[#0882df]"
           >
             <img src={ICONS.eyeBlue} alt="view" className="w-5 h-5" />
@@ -263,30 +266,33 @@ const AreaManagerDashboard: React.FC = () => {
         ),
       },
     ],
-    [navigate]
+    [navigate, siteDetailsUrl]
   );
 
   return (
     <div className="flex flex-col gap-5 sm:gap-6">
-      {/* Alert */}
-      <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-3 sm:p-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="w-[35px] h-[35px] bg-[#ffa600] rounded-[6px] flex items-center justify-center">
-            <Icon icon="mdi:alert" className="text-white text-xl" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <div className="text-[12px] font-medium text-[#ffa600]">
-              DDS Next-Day Alert
+      {/* Alert — only when there are behind-pace routes */}
+      {behindPaceRoutes > 0 && (
+        <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-3 sm:p-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-[35px] h-[35px] bg-[#ffa600] rounded-[6px] flex items-center justify-center">
+              <Icon icon="mdi:alert" className="text-white text-xl" />
             </div>
-            <div className="text-[11px] text-[#070f1b]/70">
-              3 routes are behind pace today and may impact next-day readiness.
+            <div className="flex flex-col gap-1">
+              <div className="text-[12px] font-medium text-[#ffa600]">
+                DDS Next-Day Alert
+              </div>
+              <div className="text-[11px] text-[#070f1b]/70">
+                {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"}{" "}
+                behind pace today and may impact next-day readiness.
+              </div>
             </div>
           </div>
+          <button className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#0882df] w-full sm:w-auto">
+            View Details
+          </button>
         </div>
-        <button className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#0882df] w-full sm:w-auto">
-          View Details
-        </button>
-      </div>
+      )}
 
       {/* Overview header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
@@ -318,13 +324,17 @@ const AreaManagerDashboard: React.FC = () => {
             open={timeRangeOpen}
             onOpenChange={setTimeRangeOpen}
             value={timeRange}
-            onApply={(v) => setTimeRange(v)}
+            onApply={(v, c) => {
+              setTimeRange(v);
+              setCustomDate(c || "");
+            }}
           />
         </div>
       </div>
 
       {/* Stats */}
       <StatsCardsGrid
+        loading={loading}
         cards={statCards}
         columns={{ mobile: 1, tablet: 2, desktop: 4, xl: 4 }}
       />
@@ -347,7 +357,14 @@ const AreaManagerDashboard: React.FC = () => {
               backgroundImage:
                 "linear-gradient(101.421deg, #0882DF 5.82%, #00DAAE 109.66%)",
             }}
-            onClick={() => navigate("/sites")}
+            onClick={() => {
+              const params = new URLSearchParams();
+              if (timeRange !== "Today") params.set("date", timeRange);
+              if (timeRange === "Custom" && customDate)
+                params.set("customDate", customDate);
+              const qs = params.toString();
+              navigate(`/sites${qs ? `?${qs}` : ""}`);
+            }}
           >
             View All
           </button>
@@ -355,7 +372,11 @@ const AreaManagerDashboard: React.FC = () => {
 
         {/* Mobile/tablet card list */}
         <div className="mt-4 flex flex-col gap-3 lg:hidden">
-          {sites.length === 0 ? (
+          {loading ? (
+            <div className="py-8 flex items-center justify-center">
+              <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
+            </div>
+          ) : sites.length === 0 ? (
             <div className="border border-[#eff1f8] rounded-[14px] p-6 text-center">
               <Icon
                 icon="mdi:domain-off"
@@ -387,11 +408,7 @@ const AreaManagerDashboard: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      navigate(
-                        `/sites/${encodeURIComponent(s.siteName)}/site-details`
-                      )
-                    }
+                    onClick={() => navigate(siteDetailsUrl(s.siteName))}
                     className="flex items-center gap-2 text-[14px] text-[#0882df] shrink-0"
                   >
                     <img src={ICONS.eyeBlue} alt="view" className="w-5 h-5" />
@@ -410,6 +427,12 @@ const AreaManagerDashboard: React.FC = () => {
               columns={columns}
               data={sites}
               responsive
+              progressPending={loading}
+              progressComponent={
+                <div className="py-10 flex items-center justify-center">
+                  <Sentry color="#2b5aac" size={30} speed={1} animating={true} />
+                </div>
+              }
               className="modern-data-table"
               noDataComponent={
                 <div className="text-center py-6 flex flex-col items-center justify-center">

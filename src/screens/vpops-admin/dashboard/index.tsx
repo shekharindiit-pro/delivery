@@ -1,16 +1,16 @@
-import React, { useState, useRef, useMemo } from "react";
+import React, { useState, useRef, useMemo, useEffect } from "react";
 import { Icon } from "@iconify/react";
 import DataTable from "react-data-table-component";
 import { SortByPopover, DateFilter } from "@/components/ui/filters-popover";
 import { ICONS } from "@/contants/icons";
 import { StatsCardsGrid } from "@/components/StatsCardsGrid";
-import { useNavigate } from "react-router-dom";
-
-type Region = "North Region" | "South Region";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
 
 interface SitePerformance {
   siteName: string;
-  region: Region;
+  state?: string;
   totalOrders: number;
   totalRoutes: number;
   delivered: number;
@@ -19,94 +19,100 @@ interface SitePerformance {
   profit: string;
 }
 
+interface SitesStats {
+  totalSites: number;
+  totalRoutes: number;
+  totalOrders: number;
+  overallScore: number;
+  grossProfit: string;
+}
+
 const VpopsAdminDashboard: React.FC = () => {
-  const [selectedRegion, setSelectedRegion] = useState<Region>("North Region");
-  const [dateFilter, setDateFilter] = useState<DateFilter>("Today");
-  const [customDate, setCustomDate] = useState<string>("");
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [dateFilter, setDateFilter] = useState<DateFilter>(
+    () => (searchParams.get("date") as DateFilter) || "Today"
+  );
+  const [customDate, setCustomDate] = useState<string>(
+    () => searchParams.get("customDate") || ""
+  );
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
   const filterButtonRef = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
-  // Sample data for sites performance
-  const sitesData = useMemo<SitePerformance[]>(
-    () => [
-      {
-        siteName: "Philadelphia",
-        region: "North Region",
-        totalOrders: 1280,
-        totalRoutes: 18,
-        delivered: 1090,
-        pending: 190,
-        score: 92,
-        profit: "$18,400",
-      },
-      {
-        siteName: "Harrisburg",
-        region: "North Region",
-        totalOrders: 540,
-        totalRoutes: 15,
-        delivered: 490,
-        pending: 145,
-        score: 82,
-        profit: "$8,700",
-      },
-      {
-        siteName: "Chicago",
-        region: "North Region",
-        totalOrders: 1140,
-        totalRoutes: 16,
-        delivered: 920,
-        pending: 222,
-        score: 82,
-        profit: "$16,900",
-      },
-      {
-        siteName: "Delaware",
-        region: "South Region",
-        totalOrders: 980,
-        totalRoutes: 14,
-        delivered: 860,
-        pending: 403,
-        score: 45,
-        profit: "$14,300",
-      },
-      {
-        siteName: "Cleveland",
-        region: "South Region",
-        totalOrders: 760,
-        totalRoutes: 11,
-        delivered: 680,
-        pending: 120,
-        score: 42,
-        profit: "$11,200",
-      },
-      {
-        siteName: "Atlanta",
-        region: "South Region",
-        totalOrders: 1200,
-        totalRoutes: 17,
-        delivered: 1050,
-        pending: 150,
-        score: 88,
-        profit: "$17,500",
-      },
-      {
-        siteName: "Miami",
-        region: "South Region",
-        totalOrders: 890,
-        totalRoutes: 13,
-        delivered: 780,
-        pending: 110,
-        score: 85,
-        profit: "$13,200",
-      },
-    ],
-    []
-  );
 
-  // Filter sites data by selected region
-  const filteredSitesData = useMemo(() => {
-    return sitesData.filter((site) => site.region === selectedRegion);
-  }, [sitesData, selectedRegion]);
+  // Persist the date filter in the URL so it survives navigation (back button from a
+  // site's details returns to the dashboard with the same filter applied).
+  useEffect(() => {
+    const params: Record<string, string> = {};
+    if (dateFilter !== "Today") params.date = dateFilter;
+    if (dateFilter === "Custom" && customDate) params.customDate = customDate;
+    setSearchParams(params, { replace: true });
+  }, [dateFilter, customDate, setSearchParams]);
+
+  const { handle_get_sites_performance_req } = HandleApiRequest();
+  const [loading, setLoading] = useState(true);
+  const [sites, setSites] = useState<SitePerformance[]>([]);
+  const [stats, setStats] = useState<SitesStats>({
+    totalSites: 0,
+    totalRoutes: 0,
+    totalOrders: 0,
+    overallScore: 0,
+    grossProfit: "$0",
+  });
+  const [behindPaceRoutes, setBehindPaceRoutes] = useState(0);
+
+  // Live per-site performance for the selected date range (same backend scoping as the
+  // admin dashboard: delivery-date in the admin timezone).
+  React.useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        setLoading(true);
+        const res = await handle_get_sites_performance_req({
+          dateFilter: {
+            type: dateFilter,
+            ...(dateFilter === "Custom" && customDate
+              ? { customFromDate: customDate, customToDate: customDate }
+              : {}),
+          },
+        });
+        if (cancelled) return;
+        if (res.success) {
+          setSites(res.body?.sites || []);
+          if (res.body?.stats) setStats(res.body.stats);
+          setBehindPaceRoutes(res.body?.behindPaceRoutes || 0);
+        } else {
+          setSites([]);
+        }
+      } catch {
+        if (!cancelled) setSites([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateFilter, customDate]);
+
+  const filteredSitesData = sites;
+
+  // Carry the dashboard's date filter to the site-details page (site-details reads
+  // ?date=/?customDate= from the URL).
+  const siteDetailsUrl = React.useCallback(
+    (siteName: string) => {
+      const params = new URLSearchParams();
+      if (dateFilter !== "Today") params.set("date", dateFilter);
+      if (dateFilter === "Custom" && customDate)
+        params.set("customDate", customDate);
+      const qs = params.toString();
+      return `/sites/${encodeURIComponent(siteName)}/site-details${
+        qs ? `?${qs}` : ""
+      }`;
+    },
+    [dateFilter, customDate]
+  );
 
   // DataTable columns for desktop view
   const columns = useMemo(
@@ -209,7 +215,7 @@ const VpopsAdminDashboard: React.FC = () => {
         cell: (row: SitePerformance) => (
           <button
             onClick={() =>
-              navigate(`/sites/${encodeURIComponent(row.siteName)}/site-details`)
+              navigate(siteDetailsUrl(row.siteName))
             }
             className="flex items-center gap-1.5 text-[14px] font-normal text-[#0882df] leading-[20px] hover:underline whitespace-nowrap"
           >
@@ -223,37 +229,43 @@ const VpopsAdminDashboard: React.FC = () => {
         ),
       },
     ],
-    [navigate]
+    [navigate, siteDetailsUrl]
   );
 
   return (
     <div className="flex flex-col gap-4 w-full">
-      {/* DDS Next-Day Alert Banner */}
-      <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-[6px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-        <div className="flex gap-[10px] items-center flex-1 min-w-0">
-          <div className="bg-[#ffa600] rounded-[6px] size-[35px] flex items-center justify-center shrink-0">
-            <Icon
-              icon="mdi:alert-circle"
-              className="text-white text-[20px]"
-              aria-hidden="true"
-            />
+      {/* DDS Next-Day Alert Banner — only when there are delayed routes */}
+      {behindPaceRoutes > 0 && (
+        <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-[6px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
+          <div className="flex gap-[10px] items-center flex-1 min-w-0">
+            <div className="bg-[#ffa600] rounded-[6px] size-[35px] flex items-center justify-center shrink-0">
+              <Icon
+                icon="mdi:alert-circle"
+                className="text-white text-[20px]"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="flex flex-col gap-[5px] min-w-0">
+              <p className="text-[12px] font-medium text-[#ffa600] leading-normal">
+                DDS Next-Day Alert
+              </p>
+              <p className="text-[11px] font-normal text-[#070f1b] opacity-70 leading-normal">
+                {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"} behind
+                pace today and may impact next-day readiness.
+              </p>
+            </div>
           </div>
-          <div className="flex flex-col gap-[5px] min-w-0">
-            <p className="text-[12px] font-medium text-[#ffa600] leading-normal">
-              DDS Next-Day Alert
-            </p>
-            <p className="text-[11px] font-normal text-[#070f1b] opacity-70 leading-normal">
-              3 routes are behind pace today and may impact next-day readiness.
-            </p>
-          </div>
+          <button
+            onClick={() =>
+              // Behind Pace is a today-only check, so no date param is carried.
+              navigate("/vpops-admin/routes?status=Behind Pace")
+            }
+            className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-[10px] text-[12px] font-medium text-[#0882df] whitespace-nowrap shrink-0 hover:bg-[#fff3cc] transition-colors"
+          >
+            View Details
+          </button>
         </div>
-        <button
-          onClick={() => console.log("View alert details")}
-          className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-[10px] text-[12px] font-medium text-[#0882df] whitespace-nowrap shrink-0 hover:bg-[#fff3cc] transition-colors"
-        >
-          View Details
-        </button>
-      </div>
+      )}
 
       {/* Overview Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
@@ -310,38 +322,39 @@ const VpopsAdminDashboard: React.FC = () => {
 
       {/* Stats Cards Grid */}
       <StatsCardsGrid
+        loading={loading}
         cards={[
           {
             label: "Total Sites",
-            value: 11,
+            value: stats.totalSites,
             icon: ICONS.officeBuildingIcon,
             iconAlt: "office-building",
             iconBgColor: "#fff7ed",
           },
           {
             label: "Total Routes",
-            value: 59,
+            value: stats.totalRoutes,
             icon: ICONS.mapTwoIcon,
             iconAlt: "map",
             iconBgColor: "#feefff",
           },
           {
             label: "Total Orders",
-            value: 1226,
+            value: stats.totalOrders.toLocaleString(),
             icon: ICONS.ordersIcon,
             iconAlt: "orders",
             iconBgColor: "#f4f2ff",
           },
           {
             label: "Overall Score",
-            value: "89%",
+            value: `${stats.overallScore}%`,
             icon: ICONS.scoreIcon,
             iconAlt: "score",
             iconBgColor: "#eff1f8",
           },
           {
             label: "Gross Profit",
-            value: "$12,800",
+            value: stats.grossProfit,
             icon: ICONS.profitIcon,
             iconAlt: "profit",
             iconBgColor: "#e2fff9",
@@ -368,35 +381,14 @@ const VpopsAdminDashboard: React.FC = () => {
             </p>
           </div>
 
-          {/* Region Tabs */}
-          <div className="flex items-center justify-start">
-            <div className="bg-[#f8f8fa] border border-[#eff1f8] rounded-[8px] p-1 flex items-start justify-start gap-0 w-full max-w-xs">
-              <button
-                onClick={() => setSelectedRegion("North Region")}
-                className={`w-1/2 h-8 px-6 rounded-[8px] text-[13px] font-bold transition-colors ${
-                  selectedRegion === "North Region"
-                    ? "bg-[#0882df] text-white"
-                    : "text-[#888889] hover:text-[#070f1b]"
-                }`}
-              >
-                North Region
-              </button>
-              <button
-                onClick={() => setSelectedRegion("South Region")}
-                className={`w-1/2 h-8 px-6 rounded-[8px] text-[13px] font-medium transition-colors ${
-                  selectedRegion === "South Region"
-                    ? "bg-[#0882df] text-white"
-                    : "text-[#888889] hover:text-[#070f1b]"
-                }`}
-              >
-                South Region
-              </button>
-            </div>
-          </div>
-
           {/* Mobile list */}
           <div className="md:hidden flex flex-col gap-3">
-            {filteredSitesData.map((site, index) => (
+            {loading && (
+              <div className="py-8 flex items-center justify-center">
+                <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
+              </div>
+            )}
+            {!loading && filteredSitesData.map((site, index) => (
               <div
                 key={index}
                 className="bg-white border border-[#eff1f8] rounded-[14px] p-4"
@@ -419,11 +411,7 @@ const VpopsAdminDashboard: React.FC = () => {
                     </div>
                   </div>
                   <button
-                    onClick={() =>
-                      navigate(
-                        `/sites/${encodeURIComponent(site.siteName)}/site-details`
-                      )
-                    }
+                    onClick={() => navigate(siteDetailsUrl(site.siteName))}
                     className="flex items-center gap-1.5 text-[14px] font-normal text-[#0882df] shrink-0"
                   >
                     <Icon
@@ -470,7 +458,7 @@ const VpopsAdminDashboard: React.FC = () => {
               </div>
             ))}
 
-            {filteredSitesData.length === 0 && (
+            {!loading && filteredSitesData.length === 0 && (
               <div className="bg-white border border-[#eff1f8] rounded-[14px] p-6 text-center text-[#888889]">
                 No sites found
               </div>
@@ -484,6 +472,12 @@ const VpopsAdminDashboard: React.FC = () => {
                 columns={columns}
                 data={filteredSitesData}
                 responsive
+                progressPending={loading}
+                progressComponent={
+                  <div className="py-10 flex items-center justify-center">
+                    <Sentry color="#2b5aac" size={32} speed={1} animating={true} />
+                  </div>
+                }
                 className="modern-data-table"
                 noDataComponent={
                   <div className="text-center py-8 flex flex-col items-center justify-center">

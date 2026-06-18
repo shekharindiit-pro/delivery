@@ -1,12 +1,17 @@
-import React, { useMemo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import React, { useMemo, useState, useEffect, useRef } from "react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import DataTable from "react-data-table-component";
 import { ICONS } from "@/contants/icons";
 import { IMAGES } from "@/contants/images";
+import { SortByPopover, DateFilter } from "@/components/ui/filters-popover";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { useAuth } from "@/contexts/AuthContext";
+import { Sentry } from "react-activity";
 
 interface ActiveRoute {
   routeId: string;
+  driverId?: string;
   driverName: string;
   driverEmail: string;
   orders: number;
@@ -17,209 +22,102 @@ interface ActiveRoute {
   alerts: number;
 }
 
+interface SiteInfo {
+  siteName: string;
+  state: string;
+  score: number;
+  profit: string;
+  totalOrders: number;
+  totalRoutes: number;
+  delivered: number;
+  pending: number;
+}
+
+interface SiteManager {
+  name: string;
+  email: string;
+  phone: string;
+  avatar: string | null;
+}
+
 const VpopsSiteDetails: React.FC = () => {
   const { siteName } = useParams<{ siteName: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Site data - in a real app, this would come from an API
-  const siteData = useMemo(() => {
-    const sites: Record<
-      string,
-      {
-        siteName: string;
-        score: number;
-        profit: string;
-        dds: number;
-        totalOrders: number;
-        totalRoutes: number;
-        delivered: number;
-        pending: number;
-        siteManager: {
-          name: string;
-          email: string;
-          phone: string;
-          avatar: string;
-        };
-      }
-    > = {
-      Philadelphia: {
-        siteName: "Philadelphia",
-        score: 92,
-        profit: "$18,400",
-        dds: 6,
-        totalOrders: 1280,
-        totalRoutes: 18,
-        delivered: 1090,
-        pending: 190,
-        siteManager: {
-          name: "Jackson Davis",
-          email: "jennifer.smith@mycourier.com",
-          phone: "+1 (555) 234-5678",
-          avatar: IMAGES.Avatar1,
-        },
-      },
-      Harrisburg: {
-        siteName: "Harrisburg",
-        score: 82,
-        profit: "$8,700",
-        dds: 5,
-        totalOrders: 540,
-        totalRoutes: 15,
-        delivered: 490,
-        pending: 145,
-        siteManager: {
-          name: "Sarah Johnson",
-          email: "sarah.johnson@mycourier.com",
-          phone: "+1 (555) 234-5679",
-          avatar: IMAGES.Avatar2,
-        },
-      },
-      Chicago: {
-        siteName: "Chicago",
-        score: 82,
-        profit: "$16,900",
-        dds: 6,
-        totalOrders: 1140,
-        totalRoutes: 16,
-        delivered: 920,
-        pending: 222,
-        siteManager: {
-          name: "Michael Brown",
-          email: "michael.brown@mycourier.com",
-          phone: "+1 (555) 234-5680",
-          avatar: IMAGES.Avatar3,
-        },
-      },
-      Delaware: {
-        siteName: "Delaware",
-        score: 45,
-        profit: "$14,300",
-        dds: 3,
-        totalOrders: 980,
-        totalRoutes: 14,
-        delivered: 860,
-        pending: 403,
-        siteManager: {
-          name: "Emily Wilson",
-          email: "emily.wilson@mycourier.com",
-          phone: "+1 (555) 234-5681",
-          avatar: IMAGES.Avatar4,
-        },
-      },
-      Cleveland: {
-        siteName: "Cleveland",
-        score: 42,
-        profit: "$11,200",
-        dds: 2,
-        totalOrders: 760,
-        totalRoutes: 11,
-        delivered: 680,
-        pending: 120,
-        siteManager: {
-          name: "David Lee",
-          email: "david.lee@mycourier.com",
-          phone: "+1 (555) 234-5682",
-          avatar: IMAGES.Avatar5,
-        },
-      },
-      Atlanta: {
-        siteName: "Atlanta",
-        score: 88,
-        profit: "$17,500",
-        dds: 7,
-        totalOrders: 1200,
-        totalRoutes: 17,
-        delivered: 1050,
-        pending: 150,
-        siteManager: {
-          name: "Lisa Anderson",
-          email: "lisa.anderson@mycourier.com",
-          phone: "+1 (555) 234-5683",
-          avatar: IMAGES.Avatar1,
-        },
-      },
-      Miami: {
-        siteName: "Miami",
-        score: 85,
-        profit: "$13,200",
-        dds: 6,
-        totalOrders: 890,
-        totalRoutes: 13,
-        delivered: 780,
-        pending: 110,
-        siteManager: {
-          name: "Robert Taylor",
-          email: "robert.taylor@mycourier.com",
-          phone: "+1 (555) 234-5684",
-          avatar: IMAGES.Avatar2,
-        },
-      },
-    };
-
-    return sites[siteName || ""] || sites.Philadelphia;
-  }, [siteName]);
-
-  // Active routes data
-  const activeRoutes = useMemo<ActiveRoute[]>(
-    () => [
-      {
-        routeId: "RT-101",
-        driverName: "Michelle Martinez",
-        driverEmail: "michelle@gmail.com",
-        orders: 78,
-        delivered: 64,
-        pace: "22/hr",
-        otp: 95,
-        eta: "4:15 PM",
-        alerts: 1,
-      },
-      {
-        routeId: "RT-102",
-        driverName: "Lucia Romero",
-        driverEmail: "lucia@gmail.com",
-        orders: 82,
-        delivered: 74,
-        pace: "24/hr",
-        otp: 93,
-        eta: "4:40 PM",
-        alerts: 0,
-      },
-      {
-        routeId: "RT-103",
-        driverName: "Josh Jackson",
-        driverEmail: "josh47@gmail.com",
-        orders: 65,
-        delivered: 52,
-        pace: "20/hr",
-        otp: 90,
-        eta: "5:10 PM",
-        alerts: 2,
-      },
-      {
-        routeId: "RT-104",
-        driverName: "Timothy Smith",
-        driverEmail: "tim23@gmail.com",
-        orders: 90,
-        delivered: 72,
-        pace: "26/hr",
-        otp: 96,
-        eta: "4:05 PM",
-        alerts: 0,
-      },
-      {
-        routeId: "RT-105",
-        driverName: "Alice Smith",
-        driverEmail: "alsith23@gmail.com",
-        orders: 72,
-        delivered: 80,
-        pace: "21/hr",
-        otp: 92,
-        eta: "5:25 PM",
-        alerts: 3,
-      },
-    ],
-    []
+  const {
+    handle_get_site_details_req,
+    handle_get_area_manager_site_details_req,
+  } = HandleApiRequest();
+  const { user } = useAuth();
+  // Area Manager pulls from its OWN controller (assigned-site scoped); Admin/VP use the
+  // admin endpoint. Role-based so each role only hits the API it's authorized for.
+  const isAreaManager = user?.role?.name === "Area Manager";
+  const [loading, setLoading] = useState(true);
+  const [siteData, setSiteData] = useState<SiteInfo | null>(null);
+  const [manager, setManager] = useState<SiteManager | null>(null);
+  const [activeRoutes, setActiveRoutes] = useState<ActiveRoute[]>([]);
+  const [dateFilter, setDateFilter] = useState<DateFilter>(
+    () => (searchParams.get("date") as DateFilter) || "Today"
   );
+  const [customDate, setCustomDate] = useState<string>(
+    () => searchParams.get("customDate") || ""
+  );
+  const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
+  const filterButtonRef = useRef<HTMLDivElement>(null);
+
+  // Live site detail (info totals + site manager + per-driver active routes) for this
+  // site/state, scoped to the selected date range in the admin timezone.
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        setLoading(true);
+        const fetchSiteDetails = isAreaManager
+          ? handle_get_area_manager_site_details_req
+          : handle_get_site_details_req;
+        const res = await fetchSiteDetails({
+          site: siteName,
+          dateFilter: {
+            type: dateFilter,
+            ...(dateFilter === "Custom" && customDate
+              ? { customFromDate: customDate, customToDate: customDate }
+              : {}),
+          },
+        });
+        if (cancelled) return;
+        if (res.success) {
+          setSiteData(res.body?.site || null);
+          setManager(res.body?.manager || null);
+          setActiveRoutes(res.body?.routes || []);
+        } else {
+          setSiteData(null);
+          setActiveRoutes([]);
+        }
+      } catch {
+        if (!cancelled) {
+          setSiteData(null);
+          setActiveRoutes([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteName, dateFilter, customDate]);
+
+  // Persist the date filter in the URL so it survives navigation — the back button from
+  // a route's details returns here with the same filter applied.
+  useEffect(() => {
+    const params: Record<string, string> = {};
+    if (dateFilter !== "Today") params.date = dateFilter;
+    if (dateFilter === "Custom" && customDate) params.customDate = customDate;
+    setSearchParams(params, { replace: true });
+  }, [dateFilter, customDate, setSearchParams]);
 
   // DataTable columns for desktop view
   const columns = useMemo(
@@ -344,9 +242,8 @@ const VpopsSiteDetails: React.FC = () => {
         cell: (row: ActiveRoute) => (
           <button
             onClick={() =>
-              navigate(
-                `/vpops-admin/sites/${siteName}/route-details/${row.routeId}`
-              )
+              row.driverId &&
+              navigate(`/vpops-admin/routes/details/${row.driverId}`)
             }
             className="flex items-center gap-1.5 text-[14px] font-normal text-[#0882df] leading-[20px] hover:underline whitespace-nowrap"
           >
@@ -363,24 +260,72 @@ const VpopsSiteDetails: React.FC = () => {
     [navigate, siteName]
   );
 
-  if (!siteData) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <p className="text-[#888889]">Site not found</p>
-      </div>
-    );
-  }
+  // Small inline section loader (per-section, no full-page blocker).
+  const sectionLoader = (
+    <div className="py-8 flex items-center justify-center">
+      <Sentry color="#2b5aac" size={26} speed={1} animating={true} />
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5 w-full">
       {/* Site Overview Header */}
-      <div className="flex flex-col gap-1">
-        <h2 className="text-[18px] sm:text-[20px] font-bold text-[#070f1b] leading-[27px] sm:leading-[30px]">
-          Site Overview
-        </h2>
-        <p className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px] sm:leading-[21px]">
-          Detailed information and performance metrics for {siteData.siteName}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label="Go back"
+            className="w-9 h-9 shrink-0 rounded-[10px] border border-[#eff1f8] bg-white flex items-center justify-center hover:bg-[#f8f8fa]"
+          >
+            <Icon icon="mdi:arrow-left" className="text-[20px] text-[#070f1b]" />
+          </button>
+          <div className="flex flex-col gap-1">
+            <h2 className="text-[18px] sm:text-[20px] font-bold text-[#070f1b] leading-[27px] sm:leading-[30px]">
+              Site Overview
+            </h2>
+            <p className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px] sm:leading-[21px]">
+              Detailed information and performance metrics for{" "}
+              {siteData?.siteName || siteName}
+            </p>
+          </div>
+        </div>
+        <div className="relative w-full sm:w-auto">
+          <div
+            ref={filterButtonRef}
+            onClick={() => setFilterPopoverOpen(!filterPopoverOpen)}
+            className="bg-[#f8f8fa] border border-[rgba(0,0,0,0.01)] rounded-[10px] p-2 w-full sm:w-auto min-w-[80px] cursor-pointer hover:bg-[#f0f0f2] transition-colors"
+          >
+            <div className="flex gap-2 items-center justify-between">
+              <span className="text-[13px] font-medium text-[#070f1b] whitespace-nowrap">
+                {dateFilter === "Custom" && customDate
+                  ? new Date(customDate + "T00:00:00").toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })
+                  : dateFilter}
+              </span>
+              <Icon
+                icon="mdi:chevron-down"
+                className={`text-[#070f1b] text-[18px] shrink-0 transition-transform ${
+                  filterPopoverOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+          <SortByPopover
+            open={filterPopoverOpen}
+            onOpenChange={setFilterPopoverOpen}
+            value={dateFilter}
+            onApply={(filter, customDateValue) => {
+              setDateFilter(filter);
+              setCustomDate(customDateValue || "");
+              setFilterPopoverOpen(false);
+            }}
+          />
+        </div>
       </div>
 
       {/* Top Cards Row */}
@@ -390,43 +335,51 @@ const VpopsSiteDetails: React.FC = () => {
           <h3 className="text-[14px] sm:text-[16px] font-bold text-[#070f1b] leading-[21px] sm:leading-[24px] mb-3 sm:mb-4">
             Site Manager Information
           </h3>
-          <div className="flex flex-col sm:flex-row items-start gap-3 sm:gap-4">
-            <img
-              src={siteData.siteManager.avatar}
-              alt={siteData.siteManager.name}
-              className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover shrink-0"
-            />
-            <div className="flex-1 min-w-0 w-full sm:w-auto">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-2 sm:mb-2">
-                <h4 className="text-[16px] sm:text-[18px] font-bold text-[#070f1b] leading-[24px] sm:leading-[27px]">
-                  {siteData.siteManager.name}
-                </h4>
-                <span className="bg-[#0882df]/20  text-blue-500 text-[11px] sm:text-[12px] font-medium px-2.5 sm:px-3 py-1 rounded-full w-fit">
-                  Site Manager
-                </span>
-              </div>
-              <div className="flex items-center gap-2 mb-2">
-                <Icon
-                  icon="mdi:email-outline"
-                  className="text-[#888889] text-[18px] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px] sm:leading-[21px] truncate">
-                  {siteData.siteManager.email}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Icon
-                  icon="mdi:phone-outline"
-                  className="text-[#888889] text-[18px] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px] sm:leading-[21px]">
-                  {siteData.siteManager.phone}
-                </span>
+          {loading ? (
+            sectionLoader
+          ) : manager ? (
+            <div className="flex flex-col sm:flex-row items-start gap-3 sm:gap-4">
+              <img
+                src={manager.avatar || IMAGES.Avatar1}
+                alt={manager.name}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover shrink-0"
+              />
+              <div className="flex-1 min-w-0 w-full sm:w-auto">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-2 sm:mb-2">
+                  <h4 className="text-[16px] sm:text-[18px] font-bold text-[#070f1b] leading-[24px] sm:leading-[27px]">
+                    {manager.name}
+                  </h4>
+                  <span className="bg-[#0882df]/20  text-blue-500 text-[11px] sm:text-[12px] font-medium px-2.5 sm:px-3 py-1 rounded-full w-fit">
+                    Site Manager
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 mb-2">
+                  <Icon
+                    icon="mdi:email-outline"
+                    className="text-[#888889] text-[18px] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px] sm:leading-[21px] truncate">
+                    {manager.email}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Icon
+                    icon="mdi:phone-outline"
+                    className="text-[#888889] text-[18px] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px] sm:leading-[21px]">
+                    {manager.phone}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <p className="text-[13px] sm:text-[14px] text-[#888889]">
+              No site manager assigned.
+            </p>
+          )}
         </div>
 
         {/* Site Information */}
@@ -434,6 +387,13 @@ const VpopsSiteDetails: React.FC = () => {
           <h3 className="text-[14px] sm:text-[16px] font-bold text-[#070f1b] leading-[21px] sm:leading-[24px] mb-3 sm:mb-4">
             Site Information
           </h3>
+          {loading ? (
+            sectionLoader
+          ) : !siteData ? (
+            <p className="text-[13px] sm:text-[14px] text-[#888889]">
+              Site not found.
+            </p>
+          ) : (
           <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div>
               <div className="text-[11px] sm:text-[12px] text-[#888889] leading-[16px] sm:leading-[18px] mb-1">
@@ -508,6 +468,7 @@ const VpopsSiteDetails: React.FC = () => {
               </div>
             </div>
           </div>
+          )}
         </div>
       </div>
 
@@ -526,7 +487,8 @@ const VpopsSiteDetails: React.FC = () => {
 
           {/* Mobile list */}
           <div className="md:hidden flex flex-col gap-3">
-            {activeRoutes.map((route, index) => (
+            {loading && sectionLoader}
+            {!loading && activeRoutes.map((route, index) => (
               <div
                 key={index}
                 className="bg-white border border-[#eff1f8] rounded-[14px] p-4"
@@ -606,7 +568,8 @@ const VpopsSiteDetails: React.FC = () => {
                 <div className="pt-3 mt-3 border-t border-[#eff1f8]">
                   <button
                     onClick={() =>
-                      navigate(`/vpops-admin/routes/${route.routeId}`)
+                      route.driverId &&
+                      navigate(`/vpops-admin/routes/details/${route.driverId}`)
                     }
                     className="flex items-center gap-1.5 text-[14px] font-normal text-[#0882df] w-full justify-center"
                   >
@@ -621,7 +584,7 @@ const VpopsSiteDetails: React.FC = () => {
               </div>
             ))}
 
-            {activeRoutes.length === 0 && (
+            {!loading && activeRoutes.length === 0 && (
               <div className="bg-white border border-[#eff1f8] rounded-[14px] p-4 sm:p-6 text-center text-[#888889] text-[14px] sm:text-[16px]">
                 No active routes found
               </div>
@@ -635,6 +598,12 @@ const VpopsSiteDetails: React.FC = () => {
                 columns={columns}
                 data={activeRoutes}
                 responsive
+                progressPending={loading}
+                progressComponent={
+                  <div className="py-10 flex items-center justify-center">
+                    <Sentry color="#2b5aac" size={30} speed={1} animating={true} />
+                  </div>
+                }
                 className="modern-data-table"
                 noDataComponent={
                   <div className="text-center py-8 flex flex-col items-center justify-center">

@@ -20,6 +20,13 @@ import {
   GET_DRIVER_BY_ID,
   GET_DRIVER_ROUTES,
   GET_DASHBOARD_ROUTES,
+  GET_SITES_PERFORMANCE,
+  GET_SITE_DETAILS,
+  GET_AREA_MANAGER_DASHBOARD,
+  GET_AREA_MANAGER_SITE_DETAILS,
+  GET_AREA_MANAGER_DRIVER_ROUTES,
+  GET_AREA_MANAGER_DRIVER_BY_ID,
+  GET_AREA_MANAGER_ORDER_BY_ID,
   GET_REPORTS_TREND,
   GET_ROUTE_PERFORMANCE
 } from "@common/config/api/url";
@@ -120,6 +127,41 @@ const HandleApiRequest = () => {
     return res.data;
   };
 
+  const handle_get_sites_performance_req = async (data) => {
+    const res = await userAxios.post(GET_SITES_PERFORMANCE, data);
+    return res.data;
+  };
+
+  const handle_get_site_details_req = async (data) => {
+    const res = await userAxios.post(GET_SITE_DETAILS, data);
+    return res.data;
+  };
+
+  const handle_get_area_manager_dashboard_req = async (data) => {
+    const res = await userAxios.post(GET_AREA_MANAGER_DASHBOARD, data);
+    return res.data;
+  };
+
+  const handle_get_area_manager_site_details_req = async (data) => {
+    const res = await userAxios.post(GET_AREA_MANAGER_SITE_DETAILS, data);
+    return res.data;
+  };
+
+  const handle_get_area_manager_driver_routes_req = async (data) => {
+    const res = await userAxios.post(GET_AREA_MANAGER_DRIVER_ROUTES, data);
+    return res.data;
+  };
+
+  const handle_get_area_manager_driver_by_id_req = async (data) => {
+    const res = await userAxios.post(GET_AREA_MANAGER_DRIVER_BY_ID, data);
+    return res.data;
+  };
+
+  const handle_get_area_manager_order_by_id_req = async (data) => {
+    const res = await userAxios.post(GET_AREA_MANAGER_ORDER_BY_ID, data);
+    return res.data;
+  };
+
   const handle_get_reports_trend_req = async (data) => {
     const res = await userAxios.post(GET_REPORTS_TREND, data);
     return res.data;
@@ -150,6 +192,13 @@ const HandleApiRequest = () => {
     handle_get_driver_by_id_req,
     handle_get_driver_routes_req,
     handle_get_dashboard_routes_req,
+    handle_get_sites_performance_req,
+    handle_get_site_details_req,
+    handle_get_area_manager_dashboard_req,
+    handle_get_area_manager_site_details_req,
+    handle_get_area_manager_driver_routes_req,
+    handle_get_area_manager_driver_by_id_req,
+    handle_get_area_manager_order_by_id_req,
     handle_get_reports_trend_req,
     handle_get_route_performance_req
   };

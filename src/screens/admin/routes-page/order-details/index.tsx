@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetOverlay } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { ICONS } from "@/contants/icons";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { useAuth } from "@/contexts/AuthContext";
 import { Sentry } from "react-activity";
 import toast from "react-hot-toast";
 
@@ -103,6 +104,20 @@ const formatTime = (
   return label ? `${s} ${label}` : s;
 };
 
+// Format a true-UTC instant (the normalized *Utc columns) in the ADMIN timezone
+// (DST-aware IANA string sent by the backend), matching the dashboard. Not the order's
+// own tz, not browser-local.
+const formatUtcInZone = (
+  utc: string | Date | null | undefined,
+  tz: string | undefined,
+  opts: Intl.DateTimeFormatOptions
+): string => {
+  if (!utc) return "-";
+  const d = new Date(utc as any);
+  if (isNaN(d.getTime())) return "-";
+  return d.toLocaleString("en-US", { ...opts, ...(tz ? { timeZone: tz } : {}) });
+};
+
 // Helper function to format currency
 const formatCurrency = (amount: number | null | undefined): string => {
   if (amount === null || amount === undefined) return "$0.00";
@@ -137,7 +152,12 @@ const OrderDetailsScreen: React.FC = () => {
   const [orderDetails, setOrderDetails] = React.useState<any>(null);
   const [screenWidth, setScreenWidth] = React.useState(window.innerWidth);
 
-  const { handle_get_order_by_id_req } = HandleApiRequest();
+  const {
+    handle_get_order_by_id_req,
+    handle_get_area_manager_order_by_id_req,
+  } = HandleApiRequest();
+  const { user } = useAuth();
+  const isAreaManager = user?.role?.name === "Area Manager";
 
   const fetchOrderDetails = async () => {
     try {
@@ -149,7 +169,10 @@ const OrderDetailsScreen: React.FC = () => {
         return;
       }
 
-      const response = await handle_get_order_by_id_req({
+      const orderByIdReq = isAreaManager
+        ? handle_get_area_manager_order_by_id_req
+        : handle_get_order_by_id_req;
+      const response = await orderByIdReq({
         external_order_id: orderId,
       });
 
@@ -196,6 +219,17 @@ const OrderDetailsScreen: React.FC = () => {
   const fmtDateTimeSec = (raw: any, isUtc = false) =>
     formatDate(raw, tzOffset, "", isUtc, true);
 
+  // Admin timezone (DST-aware IANA) from the backend — used to display the normalized
+  // *Utc fields (Order Information times) the same way the dashboard does.
+  const adminTz: string | undefined = orderDetails?.adminTimeZone;
+  const fmtUtcDate = (utc: any) =>
+    formatUtcInZone(utc, adminTz, {
+      month: "2-digit", day: "2-digit", year: "numeric",
+      hour: "numeric", minute: "2-digit", hour12: true,
+    });
+  const fmtUtcTime = (utc: any) =>
+    formatUtcInZone(utc, adminTz, { hour: "numeric", minute: "2-digit", hour12: true });
+
   // Dynamic steps based on order status
   const steps = React.useMemo(() => {
     return getStepsFromStatus(orderDetails?.order_status || "Scheduled");
@@ -218,7 +252,7 @@ const OrderDetailsScreen: React.FC = () => {
       driver: completeDetails?.DriverFirstName && completeDetails?.DriverLastName
         ? `${completeDetails.DriverFirstName} ${completeDetails.DriverLastName}`
         : "-",
-      deliveredAt: fmtTime(completeDetails?.DeliveryArrival) || "-",
+      deliveredAt: fmtUtcTime(orderDetails?.DeliveryArrivalUtc) || "-",
     }),
     [orderDetails, orderId, completeDetails]
   );
@@ -236,16 +270,16 @@ const OrderDetailsScreen: React.FC = () => {
   // Order info
   const orderInfo = React.useMemo(
     () => ({
-      orderedOn: orderDetails?.order_created_on
-        ? fmtDate(orderDetails.order_created_on, true)
-        : fmtDate(completeDetails?.oDate),
+      // All times from the normalized true-UTC columns, shown in the admin tz (like the
+      // dashboard). order_created_on is already true UTC.
+      orderedOn: fmtUtcDate(orderDetails?.order_created_on),
       roundTrip: completeDetails?.RoundTrip ? "Y" : "N",
-      pickupFrom: fmtDate(completeDetails?.PickupTargetFrom),
-      pickupTo: fmtDate(completeDetails?.PickupTargetTo),
-      pickupArrival: fmtDate(completeDetails?.PickupArrival),
-      deliveryFrom: fmtDate(completeDetails?.DeliveryTargetFrom),
-      deliveryTo: fmtDate(completeDetails?.DeliveryTargetTo),
-      deliveryArrival: fmtDate(completeDetails?.DeliveryArrival),
+      pickupFrom: fmtUtcDate(orderDetails?.PickupFromUtc),
+      pickupTo: fmtUtcDate(orderDetails?.PickupToUtc),
+      pickupArrival: fmtUtcDate(orderDetails?.PickupArrivalUtc),
+      deliveryFrom: fmtUtcDate(orderDetails?.DeliveryFromUtc),
+      deliveryTo: fmtUtcDate(orderDetails?.DeliveryToUtc),
+      deliveryArrival: fmtUtcDate(orderDetails?.DeliveryArrivalUtc),
       service: completeDetails?.ServiceName || "-",
       vehicle: completeDetails?.VehicleName || "-",
       pieces: completeDetails?.OrderPackages?.reduce((acc: number, pkg: any) => acc + (pkg.PackageCount || 0), 0)?.toString() || "-",

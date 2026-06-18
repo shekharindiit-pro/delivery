@@ -7,10 +7,12 @@ import { ICONS } from "@/contants/icons";
 import {
   OrderDeliveryStatusFilter,
   RouteDetailsFiltersPopover,
+  RouteStatusFilter,
   ServiceTypeFilter,
   type ServiceType,
 } from "@/components/ui/filters-popover";
 import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { useAuth } from "@/contexts/AuthContext";
 import { Sentry } from "react-activity";
 
 type RouteStatus = "At Risk" | "Delayed" | "On Track" | "Completed";
@@ -27,6 +29,7 @@ type OrderRow = {
   pickupLocation: string;
   dropLocation: string;
   deliveryStatus: DeliveryStatus;
+  routeStatus: RouteStatus;
   serviceType: ServiceType | string;
 };
 
@@ -105,6 +108,13 @@ const RouteDetailsScreen: React.FC = () => {
     React.useState<ServiceTypeFilter>(
       () => (searchParams.get("serviceType") as ServiceTypeFilter) || "All"
     );
+  const [routeStatusFilter, setRouteStatusFilter] =
+    React.useState<RouteStatusFilter>(
+      () => (searchParams.get("routeStatus") as RouteStatusFilter) || "All"
+    );
+  // Route-level status for the header — computed deadline-based on the backend
+  // (same rule as the routes/dashboard pages), over ALL the driver's orders.
+  const [routeStatus, setRouteStatus] = React.useState<RouteStatus | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [tableLoading, setTableLoading] = React.useState(false);
   const [driver, setDriver] = React.useState<any>(null);
@@ -128,7 +138,12 @@ const RouteDetailsScreen: React.FC = () => {
     undelivered: 0,
   });
 
-  const { handle_get_driver_by_id_req } = HandleApiRequest();
+  const {
+    handle_get_driver_by_id_req,
+    handle_get_area_manager_driver_by_id_req,
+  } = HandleApiRequest();
+  const { user } = useAuth();
+  const isAreaManager = user?.role?.name === "Area Manager";
 
   const fetchDriver = React.useCallback(
     async (searchMode = false) => {
@@ -150,10 +165,17 @@ const RouteDetailsScreen: React.FC = () => {
         if (serviceTypeFilter !== "All") {
           payload.serviceType = serviceTypeFilter;
         }
-        const res = await handle_get_driver_by_id_req(payload);
+        if (routeStatusFilter !== "All") {
+          payload.riskStatus = routeStatusFilter;
+        }
+        const driverByIdReq = isAreaManager
+          ? handle_get_area_manager_driver_by_id_req
+          : handle_get_driver_by_id_req;
+        const res = await driverByIdReq(payload);
         if (res.success) {
           setDriver(res.body.driver);
           setOrders(res.body.orders || []);
+          setRouteStatus((res.body.routeStatus as RouteStatus) || null);
           setTotalOrders(res.body.pagination?.totalOrders || 0);
 
           // Top stats come from the backend summary (computed over ALL the driver's
@@ -189,7 +211,7 @@ const RouteDetailsScreen: React.FC = () => {
         setSearching(false);
       }
     },
-    [driverId, deliveryFilter, serviceTypeFilter, page]
+    [driverId, deliveryFilter, serviceTypeFilter, routeStatusFilter, page]
   );
 
   React.useEffect(() => {
@@ -212,10 +234,11 @@ const RouteDetailsScreen: React.FC = () => {
     const params: Record<string, string> = {};
     if (deliveryFilter !== "All") params.status = deliveryFilter;
     if (serviceTypeFilter !== "All") params.serviceType = serviceTypeFilter;
+    if (routeStatusFilter !== "All") params.routeStatus = routeStatusFilter;
     if (appliedSearchRef.current) params.search = appliedSearchRef.current;
     if (page > 1) params.page = String(page);
     setSearchParams(params, { replace: true });
-  }, [deliveryFilter, serviceTypeFilter, page, searching, tableLoading, setSearchParams]);
+  }, [deliveryFilter, serviceTypeFilter, routeStatusFilter, page, searching, tableLoading, setSearchParams]);
 
   // Orders are already filtered (status/service/search) and paginated by the backend.
   const orderRows = React.useMemo<OrderRow[]>(() => {
@@ -236,6 +259,8 @@ const RouteDetailsScreen: React.FC = () => {
           [cod.DCity, cod.DState].filter(Boolean).join(", ") ||
           "-",
         deliveryStatus,
+        // Deadline-based per-order status from the backend (On Track / At Risk / Delayed / Completed).
+        routeStatus: (o.routeStatus as RouteStatus) || "On Track",
         serviceType: cod.ServiceName || "-",
       };
     });
@@ -257,10 +282,14 @@ const RouteDetailsScreen: React.FC = () => {
       totalPackages > 0
         ? Math.floor((delivered / totalPackages) * 10000) / 100
         : 0;
-    const status = deriveRouteStatus(
-      completionPct,
-      totalPackages > 0 && delivered === totalPackages
-    );
+    // Header status comes from the backend (deadline-based, same as the routes/dashboard
+    // pages). Fall back to the completion-% heuristic only until the first response lands.
+    const status: RouteStatus =
+      routeStatus ||
+      deriveRouteStatus(
+        completionPct,
+        totalPackages > 0 && delivered === totalPackages
+      );
     const driverName =
       driver?.name ||
       `${driver?.first_name || ""} ${driver?.last_name || ""}`.trim() ||
@@ -291,7 +320,7 @@ const RouteDetailsScreen: React.FC = () => {
       undelivered,
       completion: `${completionPct.toFixed(2)}%`,
     };
-  }, [driver, orders, summaryTotals]);
+  }, [driver, orders, summaryTotals, routeStatus]);
 
   const topStatus = routeStatusStyle[summary.status];
 
@@ -360,6 +389,23 @@ const RouteDetailsScreen: React.FC = () => {
             {row.serviceType}
           </div>
         ),
+      },
+      {
+        name: "Route Status",
+        selector: (row: OrderRow) => row.routeStatus,
+        sortable: false,
+        minWidth: "150px",
+        cell: (row: OrderRow) => {
+          const s = routeStatusStyle[row.routeStatus];
+          return (
+            <div
+              className="h-[30px] px-2 rounded-full flex items-center justify-center text-[12px]"
+              style={{ background: s.bg, color: s.text }}
+            >
+              {row.routeStatus}
+            </div>
+          );
+        },
       },
       {
         name: "Delivery Status",
@@ -550,7 +596,9 @@ const RouteDetailsScreen: React.FC = () => {
               >
                 <img src={ICONS.filter} alt="filter" className="w-5 h-5" />
                 <span>Filters</span>
-                {(deliveryFilter !== "All" || serviceTypeFilter !== "All") && (
+                {(deliveryFilter !== "All" ||
+                  serviceTypeFilter !== "All" ||
+                  routeStatusFilter !== "All") && (
                   <span className="w-2 h-2 rounded-full bg-[#0882df]" />
                 )}
               </button>
@@ -560,10 +608,12 @@ const RouteDetailsScreen: React.FC = () => {
                 onOpenChange={setFiltersOpen}
                 statusValue={deliveryFilter}
                 serviceTypeValue={serviceTypeFilter}
+                routeStatusValue={routeStatusFilter}
                 onApply={(next) => {
                   setPage(1);
                   setDeliveryFilter(next.status);
                   setServiceTypeFilter(next.serviceType);
+                  setRouteStatusFilter(next.routeStatus);
                 }}
               />
             </div>
@@ -579,6 +629,7 @@ const RouteDetailsScreen: React.FC = () => {
           )}
           {!(loading || tableLoading || searching) && orderRows.map((o, idx) => {
             const s = deliveryStatusStyle[o.deliveryStatus];
+            const rs = routeStatusStyle[o.routeStatus];
             return (
               <div
                 key={`${o.orderId}-${idx}`}
@@ -596,11 +647,19 @@ const RouteDetailsScreen: React.FC = () => {
                       </div>
                     )}
                   </div>
-                  <div
-                    className="h-[30px] px-4 rounded-full flex items-center justify-center text-[12px] shrink-0"
-                    style={{ background: s.bg, color: s.text }}
-                  >
-                    {o.deliveryStatus}
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    <div
+                      className="h-[30px] px-4 rounded-full flex items-center justify-center text-[12px]"
+                      style={{ background: rs.bg, color: rs.text }}
+                    >
+                      {o.routeStatus}
+                    </div>
+                    <div
+                      className="h-[30px] px-4 rounded-full flex items-center justify-center text-[12px]"
+                      style={{ background: s.bg, color: s.text }}
+                    >
+                      {o.deliveryStatus}
+                    </div>
                   </div>
                 </div>
 

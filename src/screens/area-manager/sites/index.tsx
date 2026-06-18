@@ -1,11 +1,11 @@
 import React from "react";
 import { Icon } from "@iconify/react";
 import DataTable from "react-data-table-component";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ICONS } from "@/contants/icons";
-import { Sheet, SheetContent, SheetOverlay } from "@/components/ui/sheet";
-
-type Region = "South Region" | "North Region";
+import { DateFilter, SortByPopover } from "@/components/ui/filters-popover";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
 
 type AreaManagerSiteRow = {
   siteName: string;
@@ -16,7 +16,7 @@ type AreaManagerSiteRow = {
   pending: number;
   scorePct: number;
   profit: number; // USD
-  region: Region;
+  state?: string;
 };
 
 const formatUsd = (value: number): string =>
@@ -26,94 +26,74 @@ const formatUsd = (value: number): string =>
     maximumFractionDigits: 0,
   });
 
-const getScoreColor = (pct: number): string => {
-  // Matches the Figma: 80/75/96/88 are green; 68/52 are red
-  return pct >= 70 ? "#0c9c42" : "#f04949";
-};
+const getScoreColor = (pct: number): string => (pct >= 70 ? "#0c9c42" : "#f04949");
 
 const AreaManagerSites: React.FC = () => {
   const navigate = useNavigate();
-  const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [selectedRegion, setSelectedRegion] =
-    React.useState<Region>("South Region");
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // NOTE: Replace with API data once backend endpoints are available.
-  // Matches Figma node 742:6357 (South Region).
-  const sitesData = React.useMemo<AreaManagerSiteRow[]>(
-    () => [
-      {
-        siteName: "Miami",
-        managerName: "Sarah Johnson",
-        totalOrders: 1140,
-        totalRoutes: 16,
-        delivered: 920,
-        pending: 222,
-        scorePct: 80,
-        profit: 16900,
-        region: "South Region",
-      },
-      {
-        siteName: "Charlotte",
-        managerName: "Sarah Johnson",
-        totalOrders: 980,
-        totalRoutes: 14,
-        delivered: 860,
-        pending: 403,
-        scorePct: 75,
-        profit: 14300,
-        region: "South Region",
-      },
-      {
-        siteName: "Raleigh",
-        managerName: "Robert Taylor",
-        totalOrders: 760,
-        totalRoutes: 11,
-        delivered: 680,
-        pending: 120,
-        scorePct: 68,
-        profit: 11200,
-        region: "South Region",
-      },
-      {
-        siteName: "Nashville",
-        managerName: "David Williams",
-        totalOrders: 890,
-        totalRoutes: 13,
-        delivered: 770,
-        pending: 421,
-        scorePct: 96,
-        profit: 13600,
-        region: "South Region",
-      },
-      {
-        siteName: "Louisville",
-        managerName: "James Brown",
-        totalOrders: 540,
-        totalRoutes: 15,
-        delivered: 490,
-        pending: 145,
-        scorePct: 52,
-        profit: 8700,
-        region: "South Region",
-      },
-      {
-        siteName: "Orlando",
-        managerName: "Emily Smith",
-        totalOrders: 540,
-        totalRoutes: 15,
-        delivered: 490,
-        pending: 145,
-        scorePct: 88,
-        profit: 8700,
-        region: "South Region",
-      },
-    ],
-    []
+  const { handle_get_area_manager_dashboard_req } = HandleApiRequest();
+  const [loading, setLoading] = React.useState(true);
+  const [sites, setSites] = React.useState<AreaManagerSiteRow[]>([]);
+  const [dateFilter, setDateFilter] = React.useState<DateFilter>(
+    () => (searchParams.get("date") as DateFilter) || "Today"
   );
+  const [customDate, setCustomDate] = React.useState(
+    () => searchParams.get("customDate") || ""
+  );
+  const [filterOpen, setFilterOpen] = React.useState(false);
 
-  const filteredSites = React.useMemo(
-    () => sitesData.filter((s) => s.region === selectedRegion),
-    [sitesData, selectedRegion]
+  // Persist the date filter in the URL (back button restores it).
+  React.useEffect(() => {
+    const params: Record<string, string> = {};
+    if (dateFilter !== "Today") params.date = dateFilter;
+    if (dateFilter === "Custom" && customDate) params.customDate = customDate;
+    setSearchParams(params, { replace: true });
+  }, [dateFilter, customDate, setSearchParams]);
+
+  // Live per-site performance scoped to this area manager's assigned sites.
+  React.useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        setLoading(true);
+        const res = await handle_get_area_manager_dashboard_req({
+          dateFilter: {
+            type: dateFilter,
+            ...(dateFilter === "Custom" && customDate
+              ? { customFromDate: customDate, customToDate: customDate }
+              : {}),
+          },
+        });
+        if (cancelled) return;
+        if (res.success) setSites(res.body?.sites || []);
+        else setSites([]);
+      } catch {
+        if (!cancelled) setSites([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateFilter, customDate]);
+
+  // Carry the date filter to the site-details page.
+  const siteDetailsUrl = React.useCallback(
+    (siteName: string) => {
+      const params = new URLSearchParams();
+      if (dateFilter !== "Today") params.set("date", dateFilter);
+      if (dateFilter === "Custom" && customDate)
+        params.set("customDate", customDate);
+      const qs = params.toString();
+      return `/sites/${encodeURIComponent(siteName)}/site-details${
+        qs ? `?${qs}` : ""
+      }`;
+    },
+    [dateFilter, customDate]
   );
 
   const columns = React.useMemo(
@@ -182,10 +162,7 @@ const AreaManagerSites: React.FC = () => {
         sortable: false,
         minWidth: "110px",
         cell: (row: AreaManagerSiteRow) => (
-          <div
-            className="text-[14px]"
-            style={{ color: getScoreColor(row.scorePct) }}
-          >
+          <div className="text-[14px]" style={{ color: getScoreColor(row.scorePct) }}>
             {row.scorePct}%
           </div>
         ),
@@ -196,9 +173,7 @@ const AreaManagerSites: React.FC = () => {
         sortable: false,
         minWidth: "130px",
         cell: (row: AreaManagerSiteRow) => (
-          <div className="text-[14px] text-[#070f1b]">
-            {formatUsd(row.profit)}
-          </div>
+          <div className="text-[14px] text-[#070f1b]">{formatUsd(row.profit)}</div>
         ),
       },
       {
@@ -208,11 +183,7 @@ const AreaManagerSites: React.FC = () => {
         cell: (row: AreaManagerSiteRow) => (
           <button
             type="button"
-            onClick={() =>
-              navigate(
-                `/sites/${encodeURIComponent(row.siteName)}/site-details`
-              )
-            }
+            onClick={() => navigate(siteDetailsUrl(row.siteName))}
             className="flex items-center gap-2 text-[14px] text-[#0882df]"
           >
             <img src={ICONS.eyeBlue} alt="view" className="w-5 h-5" />
@@ -221,7 +192,7 @@ const AreaManagerSites: React.FC = () => {
         ),
       },
     ],
-    [navigate]
+    [navigate, siteDetailsUrl]
   );
 
   return (
@@ -230,11 +201,44 @@ const AreaManagerSites: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="text-[18px] sm:text-[20px] font-bold text-[#070f1b] leading-[27px]">
-            All Sites - {selectedRegion}
+            All Sites
           </div>
           <div className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px]">
             Live overview of site performance and delivery compliance.
           </div>
+        </div>
+
+        <div className="relative w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setFilterOpen((v) => !v)}
+            className="bg-[#f8f8fa] border border-[rgba(0,0,0,0.01)] rounded-[10px] px-3 py-2 text-[13px] font-medium text-[#070f1b] flex items-center gap-2 w-full sm:w-[140px] justify-between"
+          >
+            <span className="whitespace-nowrap">
+              {dateFilter === "Custom" && customDate
+                ? new Date(customDate + "T00:00:00").toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })
+                : dateFilter}
+            </span>
+            <Icon
+              icon="mdi:chevron-down"
+              className={`text-lg transition-transform ${
+                filterOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+          <SortByPopover
+            open={filterOpen}
+            onOpenChange={setFilterOpen}
+            value={dateFilter}
+            onApply={(v, c) => {
+              setDateFilter(v);
+              setCustomDate(c || "");
+            }}
+          />
         </div>
       </div>
 
@@ -242,80 +246,80 @@ const AreaManagerSites: React.FC = () => {
       <div className="bg-white border border-[#eff1f8] rounded-[16px] p-2 sm:p-3">
         {/* Mobile list */}
         <div className="md:hidden flex flex-col gap-3 p-2 sm:p-3">
-          {filteredSites.map((site) => (
-            <div
-              key={`${site.region}-${site.siteName}`}
-              className="bg-white border border-[#eff1f8] rounded-[14px] p-4"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[14px] font-semibold text-[#070f1b] truncate">
-                    {site.siteName}
-                  </div>
-                  <div className="text-[12px] text-[#888889] mt-1 truncate">
-                    Manager: {site.managerName}
-                  </div>
-                  <div
-                    className="text-[12px] font-medium mt-1"
-                    style={{ color: getScoreColor(site.scorePct) }}
-                  >
-                    Score: {site.scorePct}%
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      `/sites/${encodeURIComponent(site.siteName)}/site-details`
-                    )
-                  }
-                  className="flex items-center gap-1.5 text-[14px] font-normal text-[#0882df] shrink-0"
-                >
-                  <Icon
-                    icon="mdi:eye"
-                    className="text-[18px] text-[#0882df] shrink-0"
-                    aria-hidden="true"
-                  />
-                  View
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 text-[13px] pt-3 mt-3 border-t border-[#eff1f8]">
-                <div>
-                  <div className="text-[#888889] mb-1">Total Orders</div>
-                  <div className="text-[#070f1b] font-medium">
-                    {site.totalOrders.toLocaleString()}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[#888889] mb-1">Total Routes</div>
-                  <div className="text-[#070f1b] font-medium">
-                    {site.totalRoutes}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[#888889] mb-1">Delivered</div>
-                  <div className="text-[#070f1b] font-medium">
-                    {site.delivered.toLocaleString()}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[#888889] mb-1">Pending</div>
-                  <div className="text-[#070f1b] font-medium">
-                    {site.pending}
-                  </div>
-                </div>
-                <div className="col-span-2">
-                  <div className="text-[#888889] mb-1">Profit</div>
-                  <div className="text-[#070f1b] font-medium">
-                    {formatUsd(site.profit)}
-                  </div>
-                </div>
-              </div>
+          {loading && (
+            <div className="py-8 flex items-center justify-center">
+              <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
             </div>
-          ))}
+          )}
+          {!loading &&
+            sites.map((site, idx) => (
+              <div
+                key={`${site.siteName}-${idx}`}
+                className="bg-white border border-[#eff1f8] rounded-[14px] p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14px] font-semibold text-[#070f1b] truncate">
+                      {site.siteName}
+                    </div>
+                    <div className="text-[12px] text-[#888889] mt-1 truncate">
+                      Manager: {site.managerName}
+                    </div>
+                    <div
+                      className="text-[12px] font-medium mt-1"
+                      style={{ color: getScoreColor(site.scorePct) }}
+                    >
+                      Score: {site.scorePct}%
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(siteDetailsUrl(site.siteName))}
+                    className="flex items-center gap-1.5 text-[14px] font-normal text-[#0882df] shrink-0"
+                  >
+                    <Icon
+                      icon="mdi:eye"
+                      className="text-[18px] text-[#0882df] shrink-0"
+                      aria-hidden="true"
+                    />
+                    View
+                  </button>
+                </div>
 
-          {filteredSites.length === 0 && (
+                <div className="grid grid-cols-2 gap-3 text-[13px] pt-3 mt-3 border-t border-[#eff1f8]">
+                  <div>
+                    <div className="text-[#888889] mb-1">Total Orders</div>
+                    <div className="text-[#070f1b] font-medium">
+                      {site.totalOrders.toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[#888889] mb-1">Total Routes</div>
+                    <div className="text-[#070f1b] font-medium">
+                      {site.totalRoutes}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[#888889] mb-1">Delivered</div>
+                    <div className="text-[#070f1b] font-medium">
+                      {site.delivered.toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[#888889] mb-1">Pending</div>
+                    <div className="text-[#070f1b] font-medium">{site.pending}</div>
+                  </div>
+                  <div className="col-span-2">
+                    <div className="text-[#888889] mb-1">Profit</div>
+                    <div className="text-[#070f1b] font-medium">
+                      {formatUsd(site.profit)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+          {!loading && sites.length === 0 && (
             <div className="bg-white border border-[#eff1f8] rounded-[14px] p-6 text-center text-[#888889]">
               No sites found
             </div>
@@ -327,8 +331,14 @@ const AreaManagerSites: React.FC = () => {
           <div className="overflow-x-auto -webkit-overflow-scrolling-touch">
             <DataTable
               columns={columns}
-              data={filteredSites}
+              data={sites}
               responsive
+              progressPending={loading}
+              progressComponent={
+                <div className="py-10 flex items-center justify-center">
+                  <Sentry color="#2b5aac" size={30} speed={1} animating={true} />
+                </div>
+              }
               className="modern-data-table"
               noDataComponent={
                 <div className="text-center py-8 flex flex-col items-center justify-center">
@@ -344,54 +354,6 @@ const AreaManagerSites: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {/* Filters sheet */}
-      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <SheetOverlay onClick={() => setFiltersOpen(false)} />
-        <SheetContent>
-          <div className="flex flex-col h-full">
-            <div className="border-b border-[#eff1f8] px-4 py-4 flex items-center justify-between">
-              <div className="text-[18px] font-bold text-[#070f1b]">
-                Filters
-              </div>
-              <button
-                type="button"
-                onClick={() => setFiltersOpen(false)}
-                className="w-10 h-10 rounded-[10px] flex items-center justify-center hover:bg-[#f8f8fa] transition-colors"
-                aria-label="Close"
-              >
-                <img src={ICONS.close} alt="Close" className="w-6 h-6" />
-              </button>
-            </div>
-
-            <div className="p-4 flex flex-col gap-4">
-              <div className="text-[14px] font-semibold text-[#070f1b]">
-                Region
-              </div>
-              <div className="bg-[#f8f8fa] border border-[#eff1f8] rounded-[10px] p-1 flex items-center">
-                {(["North Region", "South Region"] as const).map((region) => {
-                  const active = region === selectedRegion;
-                  return (
-                    <button
-                      key={region}
-                      type="button"
-                      onClick={() => setSelectedRegion(region)}
-                      className={[
-                        "w-1/2 h-9 rounded-[10px] text-[13px] transition-colors",
-                        active
-                          ? "bg-[#0882df] text-white font-semibold"
-                          : "text-[#888889] hover:text-[#070f1b] font-medium",
-                      ].join(" ")}
-                    >
-                      {region}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 };
