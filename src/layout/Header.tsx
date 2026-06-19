@@ -251,40 +251,37 @@ const Header: React.FC<HeaderProps> = ({ title, toggleSidebar }) => {
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6">
-              {notifications.length === 0 ? (
+              {notifications.filter((n) => n.unread).length === 0 ? (
                 <div className="text-center text-[13px] text-[#888889] mt-10">
-                  No notifications yet.
+                  No unread notifications.
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
-                  {notifications.map((n) => (
-                    <button
-                      type="button"
-                      key={n._id}
-                      onClick={() => handleNotificationClick(n)}
-                      className={[
-                        "text-left border border-[#eff1f8] rounded-[14px] p-4 transition-colors hover:bg-[#f8f8fa]",
-                        n.unread ? "bg-[#f8f8fa]" : "bg-white",
-                      ].join(" ")}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[14px] font-bold text-[#070f1b] leading-[21px]">
-                            {n.title}
+                  {notifications
+                    .filter((n) => n.unread)
+                    .map((n) => (
+                      <button
+                        type="button"
+                        key={n._id}
+                        onClick={() => handleNotificationClick(n)}
+                        className="text-left border border-[#eff1f8] rounded-[14px] p-4 transition-colors hover:bg-[#f8f8fa] bg-[#f8f8fa]"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[14px] font-bold text-[#070f1b] leading-[21px]">
+                              {n.title}
+                            </div>
+                            <div className="text-[12px] text-[#888889] leading-[18px] mt-1">
+                              {n.message}
+                            </div>
+                            <div className="text-[11px] text-[#888889] leading-[16.5px] mt-1">
+                              {timeAgo(n.createdAt)}
+                            </div>
                           </div>
-                          <div className="text-[12px] text-[#888889] leading-[18px] mt-1">
-                            {n.message}
-                          </div>
-                          <div className="text-[11px] text-[#888889] leading-[16.5px] mt-1">
-                            {timeAgo(n.createdAt)}
-                          </div>
-                        </div>
-                        {n.unread && (
                           <div className="w-2 h-2 rounded-full bg-[#0882df] mt-1 shrink-0" />
-                        )}
-                      </div>
-                    </button>
-                  ))}
+                        </div>
+                      </button>
+                    ))}
                 </div>
               )}
             </div>

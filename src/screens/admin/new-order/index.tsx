@@ -380,7 +380,7 @@ const NewOrder: React.FC = () => {
                 </button>
               </div>
 
-              <button
+              {/* <button
                 type="button"
                 onClick={onRefreshOrders}
                 disabled={refreshLoading}
@@ -393,9 +393,9 @@ const NewOrder: React.FC = () => {
                 <span className="text-[13px] font-medium text-[#888889]">
                   Get New Orders
                 </span>
-              </button>
+              </button> */}
               
-              <button
+              {/* <button
                 type="button"
                 onClick={onRefreshOrdersDetails}
                 disabled={refreshDetailsLoading}
@@ -408,7 +408,7 @@ const NewOrder: React.FC = () => {
                 <span className="text-[13px] font-medium text-[#888889]">
                   Refresh Orders Status
                 </span>
-              </button>
+              </button> */}
               
               <div className="relative">
                 <button

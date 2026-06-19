@@ -605,7 +605,8 @@ const Users: React.FC = () => {
     () => [
       {
         name: "User Info",
-        minWidth: "240px",
+        minWidth: "320px",
+        grow: 2,
         cell: (row: UserRow) => (
           <div className="flex items-center gap-3 min-w-0">
             <img
@@ -617,7 +618,8 @@ const Users: React.FC = () => {
               <div className="text-[14px] text-[#070f1b] leading-[20px] truncate">
                 {row.name}
               </div>
-              <div className="text-[11px] text-[#888889] leading-[16px] truncate">
+              {/* Full email — no truncation on the admin Users table. */}
+              <div className="text-[11px] text-[#888889] leading-[16px] whitespace-nowrap">
                 {row.email}
               </div>
             </div>
@@ -628,7 +630,7 @@ const Users: React.FC = () => {
         name: "Contact",
         selector: (row: UserRow) => row.contact,
         sortable: false,
-        minWidth: "150px",
+        minWidth: "130px",
         cell: (row: UserRow) => (
           <div className="text-[14px] text-[#070f1b] whitespace-nowrap">
             {row.contact}
@@ -639,7 +641,7 @@ const Users: React.FC = () => {
         name: "Role",
         selector: (row: UserRow) => row.role,
         sortable: false,
-        minWidth: "170px",
+        minWidth: "140px",
         cell: (row: UserRow) => (
           <div className="text-[14px] text-[#070f1b]">{row.role}</div>
         ),
@@ -648,7 +650,7 @@ const Users: React.FC = () => {
         name: "Score",
         selector: (row: UserRow) => row.score,
         sortable: false,
-        minWidth: "90px",
+        minWidth: "70px",
         cell: (row: UserRow) => (
           <div className="text-[12px] text-[#888889]">{row.score}</div>
         ),
@@ -657,7 +659,7 @@ const Users: React.FC = () => {
         name: "Profit",
         selector: (row: UserRow) => row.profit,
         sortable: false,
-        minWidth: "110px",
+        minWidth: "90px",
         cell: (row: UserRow) => (
           <div className="text-[12px] text-[#888889]">{row.profit}</div>
         ),
@@ -666,7 +668,7 @@ const Users: React.FC = () => {
         name: "Status",
         selector: (row: UserRow) => row.status,
         sortable: false,
-        minWidth: "120px",
+        minWidth: "110px",
         cell: (row: UserRow) => {
           const s = statusStyle[row.status];
           return (
