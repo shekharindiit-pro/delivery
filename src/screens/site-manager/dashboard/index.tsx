@@ -5,11 +5,14 @@ import { useNavigate } from "react-router-dom";
 import { ICONS } from "@/contants/icons";
 import { StatsCardsGrid } from "@/components/StatsCardsGrid";
 import { DateFilter, SortByPopover } from "@/components/ui/filters-popover";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
 
 type RouteStatus = "At Risk" | "Delayed" | "On Track" | "Completed";
 
 type ActiveRouteRow = {
   routeId: string;
+  driverId: string;
   driverName: string;
   driverEmail: string;
   packagesDone: number;
@@ -37,64 +40,90 @@ const pct = (done: number, total: number): number =>
 const SiteManagerDashboard: React.FC = () => {
   const navigate = useNavigate();
   const [timeRange, setTimeRange] = React.useState<DateFilter>("Today");
+  const [customDate, setCustomDate] = React.useState("");
   const [timeRangeOpen, setTimeRangeOpen] = React.useState(false);
 
-  // NOTE: Replace with API data once backend endpoints are available.
-  // Matches Figma node 561:1385.
-  const kpis = React.useMemo(
-    () => ({
-      onTimeDeliveryPct: "89.2%",
-      grossProfit: "$45,230",
-      brandingScore: "88%",
-      atRiskRoutes: 3,
-      eventsLoggedPct: "89.2%",
-      missingEventsOrders: 6,
-      chainOfCustody: "Completed",
-    }),
-    []
-  );
+  const {
+    handle_get_site_manager_kpis_req,
+    handle_get_area_manager_driver_routes_req,
+  } = HandleApiRequest();
+  const [loading, setLoading] = React.useState(true);
+  const [routes, setRoutes] = React.useState<ActiveRouteRow[]>([]);
+  const [behindPaceRoutes, setBehindPaceRoutes] = React.useState(0);
+  const [dynamicKpis, setDynamicKpis] = React.useState({
+    onTimeDeliveryPct: "0%",
+    grossProfit: "$0",
+    atRiskRoutes: 0,
+  });
 
-  const routes = React.useMemo<ActiveRouteRow[]>(
-    () => [
-      {
-        routeId: "RT-101",
-        driverName: "Michelle Martinez",
-        driverEmail: "michelle@gmail.com",
-        packagesDone: 58,
-        packagesTotal: 95,
-        deliveredPerHour: "3/ 5 per hr",
-        status: "At Risk",
-      },
-      {
-        routeId: "RT-102",
-        driverName: "Lucia Romero",
-        driverEmail: "lucia@gmail.com",
-        packagesDone: 41,
-        packagesTotal: 98,
-        deliveredPerHour: "15 / 20 per hr",
-        status: "Delayed",
-      },
-      {
-        routeId: "RT-103",
-        driverName: "Josh Jackson",
-        driverEmail: "Josh47@gmail.com",
-        packagesDone: 48,
-        packagesTotal: 110,
-        deliveredPerHour: "18 / 18 per hr",
-        status: "On Track",
-      },
-      {
-        routeId: "RT-104",
-        driverName: "Timothy Smith",
-        driverEmail: "tim23@gmail.com",
-        packagesDone: 110,
-        packagesTotal: 110,
-        deliveredPerHour: "14 / 14 per hr",
-        status: "Completed",
-      },
-    ],
-    []
-  );
+  // Branding Score / Events Logged / Chain of Custody are not derived from order data,
+  // so they stay static for now.
+  const STATIC_KPIS = {
+    brandingScore: "88%",
+    eventsLoggedPct: "89.2%",
+    chainOfCustody: "Completed",
+  };
+  const kpis = { ...dynamicKpis, ...STATIC_KPIS };
+
+  // Live KPIs + active routes scoped to this site manager's assigned site(s).
+  React.useEffect(() => {
+    let cancelled = false;
+    const df = {
+      type: timeRange,
+      ...(timeRange === "Custom" && customDate
+        ? { customFromDate: customDate, customToDate: customDate }
+        : {}),
+    };
+    const load = async () => {
+      try {
+        setLoading(true);
+        const [kpiRes, routesRes] = await Promise.all([
+          handle_get_site_manager_kpis_req({ dateFilter: df }),
+          handle_get_area_manager_driver_routes_req({
+            dateFilter: df,
+            page: 1,
+            perPage: 100,
+          }),
+        ]);
+        if (cancelled) return;
+        if (kpiRes.success && kpiRes.body) {
+          setDynamicKpis({
+            onTimeDeliveryPct: kpiRes.body.onTimeDeliveryPct || "0%",
+            grossProfit: kpiRes.body.grossProfit || "$0",
+            atRiskRoutes: kpiRes.body.atRiskRoutes || 0,
+          });
+          setBehindPaceRoutes(kpiRes.body.behindPaceRoutes || 0);
+        }
+        const apiRoutes = routesRes.success ? routesRes.body?.routes || [] : [];
+        setRoutes(
+          apiRoutes.map((r: any) => {
+            const [done = "0", total = "0"] = String(r.packagesText || "")
+              .replace(" packages", "")
+              .split("/");
+            return {
+              routeId: r.driverNo ? `#${r.driverNo}` : String(r.driverId).slice(-6),
+              driverId: String(r.driverId),
+              driverName: r.driverName || "Unknown",
+              driverEmail: r.driverEmail || "-",
+              packagesDone: Number(done) || 0,
+              packagesTotal: Number(total) || 0,
+              deliveredPerHour: r.deliveredPerHour || "-",
+              status: (r.status as RouteStatus) || "On Track",
+            };
+          })
+        );
+      } catch {
+        if (!cancelled) setRoutes([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeRange, customDate]);
 
   const routeColumns = React.useMemo(
     () => [
@@ -182,9 +211,7 @@ const SiteManagerDashboard: React.FC = () => {
         cell: (row: ActiveRouteRow) => (
           <button
             type="button"
-            onClick={() =>
-              navigate(`/routes/${encodeURIComponent(row.routeId)}`)
-            }
+            onClick={() => navigate(`/routes/details/${row.driverId}`)}
             className="flex items-center gap-2 text-[14px] text-[#0882df]"
           >
             <img src={ICONS.eyeBlue} alt="view" className="w-5 h-5" />
@@ -198,25 +225,31 @@ const SiteManagerDashboard: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-5 sm:gap-6">
-      {/* Alert */}
-      <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-3 sm:p-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="w-[35px] h-[35px] bg-[#ffa600] rounded-[6px] flex items-center justify-center">
-            <Icon icon="mdi:alert" className="text-white text-xl" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <div className="text-[12px] font-medium text-[#ffa600]">
-              DDS Next-Day Alert
+      {/* Alert — only when there are behind-pace routes */}
+      {behindPaceRoutes > 0 && (
+        <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-3 sm:p-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-[35px] h-[35px] bg-[#ffa600] rounded-[6px] flex items-center justify-center">
+              <Icon icon="mdi:alert" className="text-white text-xl" />
             </div>
-            <div className="text-[11px] text-[#070f1b]/70">
-              3 routes are behind pace today and may impact next-day readiness.
+            <div className="flex flex-col gap-1">
+              <div className="text-[12px] font-medium text-[#ffa600]">
+                DDS Next-Day Alert
+              </div>
+              <div className="text-[11px] text-[#070f1b]/70">
+                {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"}{" "}
+                behind pace today and may impact next-day readiness.
+              </div>
             </div>
           </div>
+          <button
+            onClick={() => navigate("/routes?status=Behind Pace")}
+            className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#0882df] w-full sm:w-auto"
+          >
+            View Details
+          </button>
         </div>
-        <button className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#0882df] w-full sm:w-auto">
-          View Details
-        </button>
-      </div>
+      )}
 
       {/* Overview header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
@@ -248,27 +281,24 @@ const SiteManagerDashboard: React.FC = () => {
             open={timeRangeOpen}
             onOpenChange={setTimeRangeOpen}
             value={timeRange}
-            onApply={(v) => setTimeRange(v)}
+            onApply={(v, c) => {
+              setTimeRange(v);
+              setCustomDate(c || "");
+            }}
           />
         </div>
       </div>
 
       {/* KPI cards */}
       <StatsCardsGrid
+        loading={loading}
         cards={[
           {
-            label: "On-Time Delivery",
+            label: "Overall Performance Score",
             value: kpis.onTimeDeliveryPct,
             icon: ICONS.statusUp,
-            iconAlt: "status-up",
+            iconAlt: "performance",
             iconBgColor: "#e5feef",
-          },
-          {
-            label: "Gross Profit",
-            value: kpis.grossProfit,
-            icon: ICONS.dollar,
-            iconAlt: "dollar",
-            iconBgColor: "#eff1f8",
           },
           {
             label: "Branding Score",
@@ -285,7 +315,7 @@ const SiteManagerDashboard: React.FC = () => {
             iconBgColor: "#ffefef",
           },
         ]}
-        columns={{ mobile: 1, tablet: 2, desktop: 4, xl: 4 }}
+        columns={{ mobile: 1, tablet: 2, desktop: 3, xl: 3 }}
       />
 
       {/* Performance Indicators */}
@@ -294,54 +324,63 @@ const SiteManagerDashboard: React.FC = () => {
           Performance Indicators
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Events Logged */}
-          <div className="border border-[#eff1f8] rounded-[14px] p-4">
-            <div className="text-[14px] font-bold text-[#070f1b] leading-[21px]">
-              Events Logged
-            </div>
-            <div className="text-[12px] text-[#888889] leading-[18px] mt-1">
-              Undelivered orders with events
-            </div>
-
-            <div className="mt-3 flex items-center gap-3">
-              <div className="flex-1 h-2 rounded-full bg-[#eff1f8] overflow-hidden">
-                <div
-                  className="h-2 rounded-full"
-                  style={{ width: kpis.eventsLoggedPct, background: "#01daae" }}
-                />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            {
+              title: "On-Time Delivery",
+              subtitle: "Orders delivered on time",
+              pct: kpis.onTimeDeliveryPct,
+            },
+            {
+              title: "Events Logged",
+              subtitle: "Undelivered orders with events",
+              pct: kpis.eventsLoggedPct,
+            },
+            {
+              title: "Chain of Custody",
+              subtitle: "Delivery handling compliance",
+              status: kpis.chainOfCustody,
+            },
+            {
+              title: "Branding Score",
+              subtitle: "Courier branding compliance",
+              pct: kpis.brandingScore,
+            },
+          ].map((card) => (
+            <div
+              key={card.title}
+              className="border border-[#eff1f8] rounded-[14px] p-4 sm:p-5"
+            >
+              <div className="text-[16px] font-bold text-[#070f1b] leading-[24px]">
+                {card.title}
               </div>
-              <div className="text-[14px] text-[#070f1b]">
-                {kpis.eventsLoggedPct}
+              <div className="text-[12px] text-[#888889] leading-[18px] mt-1">
+                {card.subtitle}
               </div>
-            </div>
-          </div>
 
-          {/* Missing Events */}
-          <div className="border border-[#eff1f8] rounded-[14px] p-4">
-            <div className="text-[14px] font-bold text-[#070f1b] leading-[21px]">
-              Missing Events
+              {card.status ? (
+                <div className="mt-4 text-[16px] font-semibold text-[#0c9c42]">
+                  {card.status}
+                </div>
+              ) : (
+                <div className="mt-4 flex items-center gap-3">
+                  <div className="flex-1 h-2 rounded-full bg-[#eff1f8] overflow-hidden">
+                    <div
+                      className="h-2 rounded-full"
+                      style={{
+                        width: card.pct,
+                        background:
+                          "linear-gradient(90deg, #0882df 0%, #00daae 100%)",
+                      }}
+                    />
+                  </div>
+                  <div className="text-[14px] font-semibold text-[#070f1b] whitespace-nowrap">
+                    {card.pct}
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="text-[12px] text-[#888889] leading-[18px] mt-1">
-              Requires immediate action
-            </div>
-            <div className="mt-3 text-[14px] font-medium text-[#f04949]">
-              {kpis.missingEventsOrders} Orders
-            </div>
-          </div>
-
-          {/* Chain of Custody */}
-          <div className="border border-[#eff1f8] rounded-[14px] p-4 sm:col-span-2 lg:col-span-1">
-            <div className="text-[14px] font-bold text-[#070f1b] leading-[21px]">
-              Chain of Custody
-            </div>
-            <div className="text-[12px] text-[#888889] leading-[18px] mt-1">
-              Delivery handling compliance
-            </div>
-            <div className="mt-3 text-[14px] font-medium text-[#0c9c42]">
-              {kpis.chainOfCustody}
-            </div>
-          </div>
+          ))}
         </div>
       </div>
 
@@ -439,6 +478,12 @@ const SiteManagerDashboard: React.FC = () => {
               columns={routeColumns}
               data={routes}
               responsive
+              progressPending={loading}
+              progressComponent={
+                <div className="py-10 flex items-center justify-center">
+                  <Sentry color="#2b5aac" size={30} speed={1} animating={true} />
+                </div>
+              }
               className="modern-data-table"
               noDataComponent={
                 <div className="text-center py-6 flex flex-col items-center justify-center">

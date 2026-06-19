@@ -143,7 +143,9 @@ const RouteDetailsScreen: React.FC = () => {
     handle_get_area_manager_driver_by_id_req,
   } = HandleApiRequest();
   const { user } = useAuth();
-  const isAreaManager = user?.role?.name === "Area Manager";
+  const isAreaManager = ["Area Manager", "Site Manager"].includes(
+    user?.role?.name || ""
+  );
 
   const fetchDriver = React.useCallback(
     async (searchMode = false) => {

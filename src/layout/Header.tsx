@@ -6,7 +6,8 @@ import { Sheet, SheetContent, SheetOverlay } from "@/components/ui/sheet";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { UserRole, getUserRoleFromName } from "@/types/roles";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { getSocket } from "@common/socket";
 
 interface HeaderProps {
   title: string;
@@ -14,181 +15,132 @@ interface HeaderProps {
   toggleSidebar: () => void;
 }
 
+interface NotificationItem {
+  _id: string;
+  type: string;
+  title: string;
+  message: string;
+  routeLabel?: string;
+  driverId?: string | null;
+  path?: string | null;
+  createdAt?: string;
+  unread: boolean;
+}
+
+// Human-friendly "x mins ago" from an ISO timestamp.
+const timeAgo = (iso?: string): string => {
+  if (!iso) return "";
+  const ms = Date.now() - new Date(iso).getTime();
+  if (isNaN(ms)) return "";
+  const mins = Math.floor(ms / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min${mins > 1 ? "s" : ""} ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hour${hrs > 1 ? "s" : ""} ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days} day${days > 1 ? "s" : ""} ago`;
+};
+
+// Route-details deep link per role (matches Routes.tsx).
+const routeDetailsPath = (
+  roleName?: string,
+  driverId?: string | null
+): string | null => {
+  if (!driverId) return null;
+  if (roleName === "Admin") return `/admin/routes/details/${driverId}`;
+  if (roleName === "VP of Operations")
+    return `/vpops-admin/routes/details/${driverId}`;
+  // Area Manager + Site Manager share the unprefixed route.
+  return `/routes/details/${driverId}`;
+};
+
 const Header: React.FC<HeaderProps> = ({ title, toggleSidebar }) => {
   const [open, setOpen] = React.useState(false);
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
-  // Role-based notifications
-  const notifications = React.useMemo(() => {
-    if (user && getUserRoleFromName(user.role.name) === UserRole.VP_OPS) {
-      // VP Ops specific notifications based on Figma design
-      // Figma shows 3 notifications with blue dots (unread indicators)
-      return [
-        {
-          title: "Philadelphia At-Risk Route",
-          description:
-            "Route RT-2401 is 12 orders behind schedule. Driver: Michelle Martinez. Immediate attention required.",
-          time: "12 mins ago",
-          unread: true, // Has blue dot in Figma - urgent notification
-          subtle: true, // Light gray background for urgent notification
-        },
-        {
-          title: "Route RT-102 Delayed",
-          description: "Driver Lucia Romero is 45 minutes behind schedule",
-          time: "5 mins ago",
-          unread: true, // Has blue dot in Figma
-          subtle: false,
-        },
-        {
-          title: "Route Completed",
-          description: "Timothy Smith completed RT-104 ahead of schedule",
-          time: "18 mins ago",
-          unread: true, // Has blue dot in Figma
-          subtle: false,
-        },
-        {
-          title: "RT-2398 Route Delay",
-          description:
-            "Route RT-2398 delayed by 45 minutes. 8 orders pending. Driver: James Taylor en route.",
-          time: "1 Day ago",
-          unread: false, // No blue dot in Figma
-          subtle: false,
-        },
-        {
-          title: "RT-2420 Performance Alert",
-          description:
-            "Excellent performance! Route RT-2420 completed 2 hours ahead of schedule with 100% OTP",
-          time: "2 Days ago",
-          unread: false, // No blue dot in Figma
-          subtle: false,
-        },
-      ] as const;
+  const [notifications, setNotifications] = React.useState<NotificationItem[]>(
+    []
+  );
+  const [unreadCount, setUnreadCount] = React.useState(0);
+
+  // HandleApiRequest() returns fresh fns each render; keep them in a ref so the polling
+  // effect can stay stable (empty deps) without re-subscribing every render.
+  const api = HandleApiRequest();
+  const apiRef = React.useRef(api);
+  apiRef.current = api;
+
+  const fetchNotifications = React.useCallback(async () => {
+    try {
+      const res = await apiRef.current.handle_get_notifications_req({});
+      if (res?.success) {
+        setNotifications(res.body?.notifications || []);
+        setUnreadCount(res.body?.unreadCount || 0);
+      }
+    } catch {
+      // silent — the bell just shows whatever we last had
     }
+  }, []);
 
-    if (user && getUserRoleFromName(user.role.name) === UserRole.AREA_MANAGER) {
-      // Area Manager notifications (matches Figma node 912:70316)
-      return [
-        {
-          title: "Philadelphia At-Risk Route",
-          description:
-            "Route RT-2401 is 12 orders behind schedule. Driver: Michelle Martinez. Immediate attention required.",
-          time: "12 mins ago",
-          unread: true, // 1 unread in Figma
-          subtle: true, // Light gray card background for the top urgent item
-        },
-        {
-          title: "RT-2405 Missing Events",
-          description:
-            "7 orders without delivery events for over 2 hours. Driver: Sarah Johnson needs to update system.",
-          time: "2 hours ago",
-          unread: false,
-          subtle: false,
-        },
-        {
-          title: "RT-2398 Route Delay",
-          description:
-            "Route RT-2398 delayed by 45 minutes. 8 orders pending. Driver: James Taylor en route.",
-          time: "1 Day ago",
-          unread: false,
-          subtle: false,
-        },
-        {
-          title: "RT-2420 Performance Alert",
-          description:
-            "Excellent performance! Route RT-2420 completed 2 hours ahead of schedule with 100% OTP",
-          time: "2 Days ago",
-          unread: false,
-          subtle: false,
-        },
-      ] as const;
+  // Initial load once (for history + badge). No polling — updates arrive over the socket.
+  React.useEffect(() => {
+    if (!user) return;
+    fetchNotifications();
+  }, [user, fetchNotifications]);
+
+  // One refresh when the user opens the panel (catches anything missed while the socket
+  // was disconnected). This is user-initiated, not periodic polling.
+  React.useEffect(() => {
+    if (open) fetchNotifications();
+  }, [open, fetchNotifications]);
+
+  // Real-time: subscribe to pushed notifications instead of polling the server.
+  // Use the AuthContext token (raw JWT) — NOT localStorage, which stores it JSON-quoted.
+  React.useEffect(() => {
+    if (!user || !token) return;
+    const socket = getSocket(token);
+
+    const onNew = (n: NotificationItem) => {
+      setNotifications((prev) => {
+        if (prev.some((x) => x._id === n._id)) return prev; // de-dupe
+        return [{ ...n, unread: true }, ...prev];
+      });
+      setUnreadCount((c) => c + 1);
+    };
+
+    socket.on("notification:new", onNew);
+    return () => {
+      socket.off("notification:new", onNew);
+    };
+  }, [user, token]);
+
+  const handleNotificationClick = async (n: NotificationItem) => {
+    setOpen(false);
+    if (n.unread) {
+      setNotifications((prev) =>
+        prev.map((x) => (x._id === n._id ? { ...x, unread: false } : x))
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+      try {
+        await apiRef.current.handle_mark_notification_read_req({ id: n._id });
+      } catch {
+        // ignore — optimistic update already applied
+      }
     }
+    const path = n.path || routeDetailsPath(user?.role?.name, n.driverId);
+    if (path) navigate(path);
+  };
 
-    if (user && getUserRoleFromName(user.role.name) === UserRole.SITE_MANAGER) {
-      // Site Manager notifications (matches Figma node 610:2657)
-      return [
-        {
-          title: "Route RT-102 Status Changed to Delayed",
-          description:
-            "Driver Lucia Romero is experiencing delays. Current delivery rate: 22 packages/hour.",
-          time: "12 mins ago",
-          unread: true, // 1 unread in Figma
-          subtle: true,
-        },
-        {
-          title: "Route Delayed",
-          description: "Route RT-102 has exceeded the delivery time threshold.",
-          time: "2 hours ago",
-          unread: false,
-          subtle: false,
-        },
-        {
-          title: "Route Completed",
-          description:
-            "Route RT-104 has completed all deliveries successfully.",
-          time: "2 hours ago",
-          unread: false,
-          subtle: false,
-        },
-      ] as const;
+  const handleMarkAllRead = async () => {
+    if (!unreadCount) return;
+    setNotifications((prev) => prev.map((x) => ({ ...x, unread: false })));
+    setUnreadCount(0);
+    try {
+      await apiRef.current.handle_mark_all_notifications_read_req({});
+    } catch {
+      // ignore — optimistic update already applied
     }
-
-    if (user && getUserRoleFromName(user.role.name) === UserRole.SITE_DELIVERY) {
-      // Site Delivery notifications (matches Figma node 798:8205)
-      return [
-        {
-          title: "Route RT-2403 Behind Schedule",
-          description:
-            "Route is 10 orders behind schedule. Immediate action required.",
-          time: "12 mins ago",
-          unread: true, // 1 unread in Figma
-          subtle: true, // light gray background on the first item
-        },
-        {
-          title: "Route RT-2405 Delayed",
-          description:
-            "Route delayed by 45+ minutes. Monitor progress closely.",
-          time: "2 hours ago",
-          unread: false,
-          subtle: false,
-        },
-      ] as const;
-    }
-
-    // Default notifications for other roles
-    return [
-      {
-        title: "Route RT-102 Delayed",
-        description: "Driver Lucia Romero is 45 minutes behind schedule",
-        time: "5 mins ago",
-        unread: true,
-        subtle: true,
-      },
-      {
-        title: "Route Completed",
-        description: "Timothy Smith completed RT-104 ahead of schedule",
-        time: "18 mins ago",
-        unread: true,
-        subtle: false,
-      },
-      {
-        title: "Inventory Low Stock",
-        description: "Bubble Wrap Rolls are below minimum stock level",
-        time: "1 hour ago",
-        unread: true,
-        subtle: false,
-      },
-      {
-        title: "Report Generated",
-        description: "Weekly Performance Report is ready for download",
-        time: "2 hours ago",
-        unread: true,
-        subtle: false,
-      },
-    ] as const;
-  }, [user?.role]);
-
-  const unreadCount = notifications.filter((n) => n.unread).length;
+  };
 
   return (
     <header className="bg-white border-b border-[#eff1f8] px-4 sm:px-6 py-[17px]">
@@ -229,9 +181,9 @@ const Header: React.FC<HeaderProps> = ({ title, toggleSidebar }) => {
               />
             </div>
             {unreadCount > 0 && (
-              <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#f04949] border-2 border-white flex items-center justify-center">
+              <div className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#f04949] border-2 border-white flex items-center justify-center">
                 <span className="text-[10px] font-bold text-white leading-none">
-                  {unreadCount}
+                  {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
               </div>
             )}
@@ -272,50 +224,69 @@ const Header: React.FC<HeaderProps> = ({ title, toggleSidebar }) => {
                   Notifications
                 </div>
                 <div className="text-[12px] text-[#888889] leading-[18px]">
-                  {unreadCount} unread notifications
+                  {unreadCount} unread notification{unreadCount === 1 ? "" : "s"}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="w-10 h-10 rounded-[10px] flex items-center justify-center hover:bg-[#f8f8fa] transition-colors"
-                aria-label="Close"
-              >
-                <img src={ICONS.close} alt="Close" className="w-6 h-6" />
-              </button>
+              <div className="flex items-center gap-2">
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllRead}
+                    className="text-[12px] text-[#0882df] underline whitespace-nowrap"
+                  >
+                    Mark all read
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="w-10 h-10 rounded-[10px] flex items-center justify-center hover:bg-[#f8f8fa] transition-colors"
+                  aria-label="Close"
+                >
+                  <img src={ICONS.close} alt="Close" className="w-6 h-6" />
+                </button>
+              </div>
             </div>
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6">
-              <div className="flex flex-col gap-2">
-                {notifications.map((n, idx) => (
-                  <div
-                    key={`${n.title}-${idx}`}
-                    className={[
-                      "border border-[#eff1f8] rounded-[14px] p-4",
-                      n.subtle ? "bg-[#f8f8fa]" : "bg-white",
-                    ].join(" ")}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="text-[14px] font-bold text-[#070f1b] leading-[21px]">
-                          {n.title}
+              {notifications.length === 0 ? (
+                <div className="text-center text-[13px] text-[#888889] mt-10">
+                  No notifications yet.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {notifications.map((n) => (
+                    <button
+                      type="button"
+                      key={n._id}
+                      onClick={() => handleNotificationClick(n)}
+                      className={[
+                        "text-left border border-[#eff1f8] rounded-[14px] p-4 transition-colors hover:bg-[#f8f8fa]",
+                        n.unread ? "bg-[#f8f8fa]" : "bg-white",
+                      ].join(" ")}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[14px] font-bold text-[#070f1b] leading-[21px]">
+                            {n.title}
+                          </div>
+                          <div className="text-[12px] text-[#888889] leading-[18px] mt-1">
+                            {n.message}
+                          </div>
+                          <div className="text-[11px] text-[#888889] leading-[16.5px] mt-1">
+                            {timeAgo(n.createdAt)}
+                          </div>
                         </div>
-                        <div className="text-[12px] text-[#888889] leading-[18px] mt-1">
-                          {n.description}
-                        </div>
-                        <div className="text-[11px] text-[#888889] leading-[16.5px] mt-1">
-                          {n.time}
-                        </div>
+                        {n.unread && (
+                          <div className="w-2 h-2 rounded-full bg-[#0882df] mt-1 shrink-0" />
+                        )}
                       </div>
-                      {n.unread && (
-                        <div className="w-2 h-2 rounded-full bg-[#0882df] mt-1 shrink-0" />
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </SheetContent>

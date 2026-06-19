@@ -9,6 +9,7 @@ import React, {
 import { User, Permission, hasPermission, canAccessRoute } from "@/types/roles";
 import { SaveDataInLocalStorage, GetDataFromLocalStorage, RemoveDataFromLocalStorage } from "@common/methods/local_storage";
 import { local_storage } from "@common/config/general";
+import { closeSocket } from "@common/socket";
 
 interface AuthContextType {
   user: User | null;
@@ -118,6 +119,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const logout = async () => {
     setUser(null);
     setToken(null);
+    closeSocket(); // drop the socket so a later login reconnects with the new token
     await Promise.all([
       RemoveDataFromLocalStorage(AUTH_USER_STORAGE_KEY),
       RemoveDataFromLocalStorage(AUTH_TOKEN_STORAGE_KEY),

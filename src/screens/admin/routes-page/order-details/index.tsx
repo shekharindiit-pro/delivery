@@ -157,7 +157,9 @@ const OrderDetailsScreen: React.FC = () => {
     handle_get_area_manager_order_by_id_req,
   } = HandleApiRequest();
   const { user } = useAuth();
-  const isAreaManager = user?.role?.name === "Area Manager";
+  const isAreaManager = ["Area Manager", "Site Manager"].includes(
+    user?.role?.name || ""
+  );
 
   const fetchOrderDetails = async () => {
     try {
@@ -229,6 +231,22 @@ const OrderDetailsScreen: React.FC = () => {
     });
   const fmtUtcTime = (utc: any) =>
     formatUtcInZone(utc, adminTz, { hour: "numeric", minute: "2-digit", hour12: true });
+
+  // Tracking-event time in the ADMIN timezone. EventDateTimeWithOffSet is a true instant
+  // (carries the offset) → converts cleanly; fall back to the order-tz naive value.
+  const fmtEventTime = (ev: any) =>
+    ev?.EventDateTimeWithOffSet
+      ? formatUtcInZone(ev.EventDateTimeWithOffSet, adminTz, {
+          month: "2-digit", day: "2-digit", year: "numeric",
+          hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true,
+        })
+      : fmtDateTimeSec(ev?.EventDateTime, false);
+  // Admin tz abbreviation (EST/EDT) for the Time Zone column when we converted the time.
+  const adminTzAbbr = adminTz
+    ? new Intl.DateTimeFormat("en-US", { timeZone: adminTz, timeZoneName: "short" })
+        .formatToParts(new Date())
+        .find((p) => p.type === "timeZoneName")?.value || ""
+    : "";
 
   // Dynamic steps based on order status
   const steps = React.useMemo(() => {
@@ -338,8 +356,11 @@ const OrderDetailsScreen: React.FC = () => {
         .map((ev: any) => ({
           location:
             ev?.Location && String(ev.Location).trim() ? String(ev.Location).trim() : "-",
-          refNo2: fmtDateTimeSec(ev?.EventDateTime, false),
-          timeZone: ev?.TimeZoneAbbrev || completeDetails?.PTimeZoneText || "-",
+          // Event time shown in the admin timezone (like the rest of the page).
+          refNo2: fmtEventTime(ev),
+          timeZone: ev?.EventDateTimeWithOffSet
+            ? adminTzAbbr || ev?.TimeZoneAbbrev || "-"
+            : ev?.TimeZoneAbbrev || completeDetails?.PTimeZoneText || "-",
           details: ev?.Details || "-",
         }));
     }

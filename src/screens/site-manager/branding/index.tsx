@@ -3,8 +3,12 @@ import { Icon } from "@iconify/react";
 import DataTable from "react-data-table-component";
 import { Sheet, SheetContent, SheetOverlay } from "@/components/ui/sheet";
 import { ICONS } from "@/contants/icons";
+import HandleApiRequest from "@common/methods/axios/handle_requests";
+import { Sentry } from "react-activity";
+import toast from "react-hot-toast";
 
 type BrandingRow = {
+  driverId: string;
   routeId: string;
   driverName: string;
   driverEmail: string;
@@ -91,105 +95,41 @@ const calcBrandingScorePct = (
 };
 
 const SiteManagerBranding: React.FC = () => {
-  // NOTE: Replace with API data once backend endpoints are available.
-  // Matches Figma node 587:1037.
-  const [rows, setRows] = React.useState<BrandingRow[]>(() => [
-    {
-      routeId: "RT-101",
-      driverName: "Michelle Martinez",
-      driverEmail: "michelle@gmail.com",
-      uniform: true,
-      ddsId: true,
-      vehicleSignLeft: true,
-      vehicleSignRight: false,
-      brandingScorePct: 75,
-      lastUpdated: "Today, 8:05 AM",
-    },
-    {
-      routeId: "RT-102",
-      driverName: "Lucia Romero",
-      driverEmail: "lucia@gmail.com",
-      uniform: true,
-      ddsId: true,
-      vehicleSignLeft: true,
-      vehicleSignRight: true,
-      brandingScorePct: 100,
-      lastUpdated: "Today, 8:05 AM",
-    },
-    {
-      routeId: "RT-103",
-      driverName: "Timothy Smith",
-      driverEmail: "tim23@gmail.com",
-      uniform: true,
-      ddsId: false,
-      vehicleSignLeft: true,
-      vehicleSignRight: false,
-      brandingScorePct: 50,
-      lastUpdated: "Today, 9:30 AM",
-    },
-    {
-      routeId: "RT-104",
-      driverName: "Mark Gray",
-      driverEmail: "markgrey@email.com",
-      uniform: true,
-      ddsId: true,
-      vehicleSignLeft: false,
-      vehicleSignRight: false,
-      brandingScorePct: 50,
-      lastUpdated: "Today, 10:15 AM",
-    },
-    {
-      routeId: "RT-105",
-      driverName: "Jared Smith",
-      driverEmail: "jared.smith@email.com",
-      uniform: false,
-      ddsId: true,
-      vehicleSignLeft: true,
-      vehicleSignRight: false,
-      brandingScorePct: 50,
-      lastUpdated: "Today, 11:00 AM",
-    },
-    {
-      routeId: "RT-106",
-      driverName: "Lisa Johnson",
-      driverEmail: "lisa.johnson@email.com",
-      uniform: true,
-      ddsId: true,
-      vehicleSignLeft: true,
-      vehicleSignRight: false,
-      brandingScorePct: 75,
-      lastUpdated: "Today, 12:30 PM",
-    },
-    {
-      routeId: "RT-107",
-      driverName: "Michael Brown",
-      driverEmail: "michael.brown@email.com",
-      uniform: false,
-      ddsId: false,
-      vehicleSignLeft: false,
-      vehicleSignRight: true,
-      brandingScorePct: 25,
-      lastUpdated: "Today, 1:15 PM",
-    },
-    {
-      routeId: "RT-108",
-      driverName: "Emily Davis",
-      driverEmail: "emily.davis@email.com",
-      uniform: true,
-      ddsId: true,
-      vehicleSignLeft: true,
-      vehicleSignRight: true,
-      brandingScorePct: 100,
-      lastUpdated: "Today, 2:00 PM",
-    },
-  ]);
+  const { handle_get_branding_drivers_req, handle_update_branding_req } =
+    HandleApiRequest();
+  const [loading, setLoading] = React.useState(true);
+  const [rows, setRows] = React.useState<BrandingRow[]>([]);
+  const [search, setSearch] = React.useState("");
+
+  // All drivers linked to this site manager's orders.
+  React.useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        setLoading(true);
+        const res = await handle_get_branding_drivers_req({});
+        if (cancelled) return;
+        setRows(res.success ? res.body?.rows || [] : []);
+      } catch {
+        if (!cancelled) setRows([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [updateOpen, setUpdateOpen] = React.useState(false);
-  const [activeRouteId, setActiveRouteId] = React.useState<string | null>(null);
+  const [activeDriverId, setActiveDriverId] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
 
   const activeRow = React.useMemo(
-    () => rows.find((r) => r.routeId === activeRouteId) || null,
-    [rows, activeRouteId]
+    () => rows.find((r) => r.driverId === activeDriverId) || null,
+    [rows, activeDriverId]
   );
 
   const [qUniform, setQUniform] = React.useState<YesNo>("Yes");
@@ -198,9 +138,9 @@ const SiteManagerBranding: React.FC = () => {
   const [qRightSign, setQRightSign] = React.useState<YesNo>("Yes");
 
   const openUpdate = React.useCallback(
-    (routeId: string) => {
-      const row = rows.find((r) => r.routeId === routeId);
-      setActiveRouteId(routeId);
+    (driverId: string) => {
+      const row = rows.find((r) => r.driverId === driverId);
+      setActiveDriverId(driverId);
       setQUniform(row?.uniform ? "Yes" : "No");
       setQDdsId(row?.ddsId ? "Yes" : "No");
       setQLeftSign(row?.vehicleSignLeft ? "Yes" : "No");
@@ -210,24 +150,30 @@ const SiteManagerBranding: React.FC = () => {
     [rows]
   );
 
-  const totalRows = 50;
+  // Client-side search over driver name / email / route.
+  const filteredRows = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) =>
+      `${r.driverName} ${r.driverEmail} ${r.routeId}`.toLowerCase().includes(q)
+    );
+  }, [rows, search]);
+
   const pageSize = 8;
   const [page, setPage] = React.useState(1);
+  React.useEffect(() => setPage(1), [search]);
+  const totalRows = filteredRows.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
-  const pageStart = (page - 1) * pageSize + 1;
-  const pageEnd = Math.min(page * pageSize, totalRows);
+  const safePage = Math.min(page, totalPages);
+  const pageStart = totalRows === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const pageEnd = Math.min(safePage * pageSize, totalRows);
+  const pagedRows = React.useMemo(
+    () => filteredRows.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredRows, safePage]
+  );
 
   const columns = React.useMemo(
     () => [
-      {
-        name: "Route",
-        selector: (row: BrandingRow) => row.routeId,
-        sortable: false,
-        minWidth: "90px",
-        cell: (row: BrandingRow) => (
-          <div className="text-[14px] text-[#070f1b]">{row.routeId}</div>
-        ),
-      },
       {
         name: "Driver",
         selector: (row: BrandingRow) => row.driverName,
@@ -317,7 +263,7 @@ const SiteManagerBranding: React.FC = () => {
         cell: (row: BrandingRow) => (
           <button
             type="button"
-            onClick={() => openUpdate(row.routeId)}
+            onClick={() => openUpdate(row.driverId)}
             className="flex items-center gap-2 text-[14px] text-[#0882df]"
           >
             <Icon icon="mdi:pencil" className="text-[18px]" />
@@ -331,13 +277,28 @@ const SiteManagerBranding: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
-      {/* Section heading */}
-      <div className="flex flex-col gap-1">
-        <div className="text-[18px] sm:text-[20px] font-bold text-[#070f1b] leading-[27px]">
-          Branding Compliance
+      {/* Section heading + search */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="text-[18px] sm:text-[20px] font-bold text-[#070f1b] leading-[27px]">
+            Branding Compliance
+          </div>
+          <div className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px]">
+            Ensure all drivers meet company branding standards
+          </div>
         </div>
-        <div className="text-[12px] sm:text-[14px] text-[#888889] leading-[18px]">
-          Ensure all drivers meet company branding standards
+        <div className="relative w-full sm:w-[260px]">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search driver..."
+            className="w-full h-[44px] rounded-[12px] border border-[#eff1f8] bg-[#f8f8fa] pl-3 pr-10 text-[13px] text-[#070f1b] outline-none focus:border-[#0882df]/40"
+          />
+          <Icon
+            icon="mdi:magnify"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-[20px] text-[#888889]"
+            aria-hidden="true"
+          />
         </div>
       </div>
 
@@ -345,19 +306,21 @@ const SiteManagerBranding: React.FC = () => {
       <div className="bg-white border border-[#eff1f8] rounded-[16px] p-2 sm:p-3">
         {/* Mobile list */}
         <div className="md:hidden flex flex-col gap-3 p-2 sm:p-3">
-          {rows.map((r) => {
+          {loading && (
+            <div className="py-8 flex items-center justify-center">
+              <Sentry color="#2b5aac" size={28} speed={1} animating={true} />
+            </div>
+          )}
+          {!loading && pagedRows.map((r) => {
             const pill = getScorePill(r.brandingScorePct);
             return (
               <div
-                key={r.routeId}
+                key={r.driverId}
                 className="bg-white border border-[#eff1f8] rounded-[14px] p-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-[14px] font-semibold text-[#070f1b]">
-                      {r.routeId}
-                    </div>
-                    <div className="text-[13px] text-[#070f1b] leading-[20px]">
                       {r.driverName}
                     </div>
                     <div className="text-[11px] text-[#888889]">
@@ -398,7 +361,7 @@ const SiteManagerBranding: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => openUpdate(r.routeId)}
+                  onClick={() => openUpdate(r.driverId)}
                   className="mt-3 w-full flex items-center justify-center gap-2 text-[14px] text-[#0882df] border border-[#eff1f8] rounded-[10px] py-2"
                 >
                   <Icon icon="mdi:pencil" className="text-[18px]" />
@@ -414,10 +377,21 @@ const SiteManagerBranding: React.FC = () => {
           <div className="overflow-x-auto -webkit-overflow-scrolling-touch">
             <DataTable
               columns={columns}
-              data={rows}
+              data={pagedRows}
               responsive
+              progressPending={loading}
+              progressComponent={
+                <div className="py-10 flex items-center justify-center">
+                  <Sentry color="#2b5aac" size={30} speed={1} animating={true} />
+                </div>
+              }
               className="modern-data-table"
               pagination={false}
+              noDataComponent={
+                <div className="text-center py-8 text-[#888889] text-[14px]">
+                  No drivers found
+                </div>
+              }
             />
           </div>
         </div>
@@ -523,47 +497,62 @@ const SiteManagerBranding: React.FC = () => {
             <div className="px-4 pb-4">
               <button
                 type="button"
-                onClick={() => {
+                disabled={saving}
+                onClick={async () => {
                   if (!activeRow) {
                     setUpdateOpen(false);
                     return;
                   }
-
                   const nextUniform = qUniform === "Yes";
                   const nextDdsId = qDdsId === "Yes";
                   const nextLeft = qLeftSign === "Yes";
                   const nextRight = qRightSign === "Yes";
-                  const nextScore = calcBrandingScorePct(
-                    nextUniform,
-                    nextDdsId,
-                    nextLeft,
-                    nextRight
-                  );
-
-                  setRows((prev) =>
-                    prev.map((r) =>
-                      r.routeId === activeRow.routeId
-                        ? {
-                            ...r,
-                            uniform: nextUniform,
-                            ddsId: nextDdsId,
-                            vehicleSignLeft: nextLeft,
-                            vehicleSignRight: nextRight,
-                            brandingScorePct: nextScore,
-                            lastUpdated: "Today, 8:05 AM",
-                          }
-                        : r
-                    )
-                  );
-                  setUpdateOpen(false);
+                  try {
+                    setSaving(true);
+                    const res = await handle_update_branding_req({
+                      id: activeRow.driverId,
+                      uniform: nextUniform,
+                      ddsId: nextDdsId,
+                      vehicleSignLeft: nextLeft,
+                      vehicleSignRight: nextRight,
+                    });
+                    if (res.success) {
+                      const nextScore =
+                        res.body?.brandingScorePct ??
+                        calcBrandingScorePct(nextUniform, nextDdsId, nextLeft, nextRight);
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.driverId === activeRow.driverId
+                            ? {
+                                ...r,
+                                uniform: nextUniform,
+                                ddsId: nextDdsId,
+                                vehicleSignLeft: nextLeft,
+                                vehicleSignRight: nextRight,
+                                brandingScorePct: nextScore,
+                                lastUpdated: "Just now",
+                              }
+                            : r
+                        )
+                      );
+                      toast.success("Branding updated");
+                      setUpdateOpen(false);
+                    } else {
+                      toast.error(res.message || "Failed to update branding");
+                    }
+                  } catch {
+                    toast.error("Failed to update branding");
+                  } finally {
+                    setSaving(false);
+                  }
                 }}
-                className="h-14 rounded-[16px] px-6 text-[16px] font-semibold text-white w-full"
+                className="h-14 rounded-[16px] px-6 text-[16px] font-semibold text-white w-full disabled:opacity-60"
                 style={{
                   backgroundImage:
                     "linear-gradient(101.421deg, #0882DF 5.82%, #00DAAE 109.66%)",
                 }}
               >
-                Update
+                {saving ? "Updating..." : "Update"}
               </button>
             </div>
           </div>

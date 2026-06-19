@@ -78,9 +78,11 @@ const RoutesScreen: React.FC = () => {
     handle_get_area_manager_driver_routes_req,
   } = HandleApiRequest();
   const { user } = useAuth();
-  // Area Manager pulls routes from its OWN controller (assigned-site scoped); Admin/VP use
-  // the admin endpoint. Role-based so each role only hits the API it's authorized for.
-  const isAreaManager = user?.role?.name === "Area Manager";
+  // Area Manager AND Site Manager pull routes from the assigned-site-scoped controller;
+  // Admin/VP use the admin endpoint. Role-based so each only hits its authorized API.
+  const isAreaManager = ["Area Manager", "Site Manager"].includes(
+    user?.role?.name || ""
+  );
 
   // Keep the URL in sync with the active filters/search so they stay applied
   // when returning to this listing (e.g. via the back button from route details).

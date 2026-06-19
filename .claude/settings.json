@@ -4,7 +4,8 @@
       "/Users/indiit/Documents/vishal/vishal/delivery-backend/models",
       "/Users/indiit/Documents/vishal/vishal/delivery-backend/controller",
       "/Users/indiit/Documents/vishal/vishal/delivery-backend/config",
-      "/Users/indiit/Documents/vishal/vishal/delivery-backend/routes"
+      "/Users/indiit/Documents/vishal/vishal/delivery-backend/routes",
+      "/Users/indiit/Documents/vishal/vishal/delivery-backend/services"
     ]
   }
 }

@@ -27,8 +27,15 @@ import {
   GET_AREA_MANAGER_DRIVER_ROUTES,
   GET_AREA_MANAGER_DRIVER_BY_ID,
   GET_AREA_MANAGER_ORDER_BY_ID,
+  GET_SITE_MANAGER_KPIS,
+  GET_MISSING_EVENTS,
+  GET_BRANDING_DRIVERS,
+  UPDATE_BRANDING,
   GET_REPORTS_TREND,
-  GET_ROUTE_PERFORMANCE
+  GET_ROUTE_PERFORMANCE,
+  GET_NOTIFICATIONS,
+  MARK_NOTIFICATION_READ,
+  MARK_ALL_NOTIFICATIONS_READ
 } from "@common/config/api/url";
 
 const HandleApiRequest = () => {
@@ -162,6 +169,26 @@ const HandleApiRequest = () => {
     return res.data;
   };
 
+  const handle_get_site_manager_kpis_req = async (data) => {
+    const res = await userAxios.post(GET_SITE_MANAGER_KPIS, data);
+    return res.data;
+  };
+
+  const handle_get_missing_events_req = async (data) => {
+    const res = await userAxios.post(GET_MISSING_EVENTS, data);
+    return res.data;
+  };
+
+  const handle_get_branding_drivers_req = async (data) => {
+    const res = await userAxios.post(GET_BRANDING_DRIVERS, data);
+    return res.data;
+  };
+
+  const handle_update_branding_req = async (data) => {
+    const res = await userAxios.post(UPDATE_BRANDING, data);
+    return res.data;
+  };
+
   const handle_get_reports_trend_req = async (data) => {
     const res = await userAxios.post(GET_REPORTS_TREND, data);
     return res.data;
@@ -169,6 +196,21 @@ const HandleApiRequest = () => {
 
   const handle_get_route_performance_req = async (data) => {
     const res = await userAxios.post(GET_ROUTE_PERFORMANCE, data);
+    return res.data;
+  };
+
+  const handle_get_notifications_req = async (data) => {
+    const res = await userAxios.post(GET_NOTIFICATIONS, data);
+    return res.data;
+  };
+
+  const handle_mark_notification_read_req = async (data) => {
+    const res = await userAxios.post(MARK_NOTIFICATION_READ, data);
+    return res.data;
+  };
+
+  const handle_mark_all_notifications_read_req = async (data) => {
+    const res = await userAxios.post(MARK_ALL_NOTIFICATIONS_READ, data);
     return res.data;
   };
 
@@ -199,8 +241,15 @@ const HandleApiRequest = () => {
     handle_get_area_manager_driver_routes_req,
     handle_get_area_manager_driver_by_id_req,
     handle_get_area_manager_order_by_id_req,
+    handle_get_site_manager_kpis_req,
+    handle_get_missing_events_req,
+    handle_get_branding_drivers_req,
+    handle_update_branding_req,
     handle_get_reports_trend_req,
-    handle_get_route_performance_req
+    handle_get_route_performance_req,
+    handle_get_notifications_req,
+    handle_mark_notification_read_req,
+    handle_mark_all_notifications_read_req
   };
 };
 

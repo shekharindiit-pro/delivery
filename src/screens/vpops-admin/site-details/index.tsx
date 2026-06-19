@@ -52,7 +52,9 @@ const VpopsSiteDetails: React.FC = () => {
   const { user } = useAuth();
   // Area Manager pulls from its OWN controller (assigned-site scoped); Admin/VP use the
   // admin endpoint. Role-based so each role only hits the API it's authorized for.
-  const isAreaManager = user?.role?.name === "Area Manager";
+  const isAreaManager = ["Area Manager", "Site Manager"].includes(
+    user?.role?.name || ""
+  );
   const [loading, setLoading] = useState(true);
   const [siteData, setSiteData] = useState<SiteInfo | null>(null);
   const [manager, setManager] = useState<SiteManager | null>(null);

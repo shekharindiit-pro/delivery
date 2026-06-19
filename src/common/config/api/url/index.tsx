@@ -26,8 +26,15 @@ const GET_AREA_MANAGER_SITE_DETAILS = base + "area-manager/get-site-details";
 const GET_AREA_MANAGER_DRIVER_ROUTES = base + "area-manager/get-driver-routes";
 const GET_AREA_MANAGER_DRIVER_BY_ID = base + "area-manager/get-driver-by-id";
 const GET_AREA_MANAGER_ORDER_BY_ID = base + "area-manager/get-order-by-id";
+const GET_SITE_MANAGER_KPIS = base + "area-manager/get-site-manager-kpis";
+const GET_MISSING_EVENTS = base + "area-manager/get-missing-events";
+const GET_BRANDING_DRIVERS = base + "area-manager/get-branding-drivers";
+const UPDATE_BRANDING = base + "area-manager/update-branding";
 const GET_REPORTS_TREND = base + "admin/get-reports-trend";
 const GET_ROUTE_PERFORMANCE = base + "admin/get-route-performance";
+const GET_NOTIFICATIONS = base + "notification/get-notifications";
+const MARK_NOTIFICATION_READ = base + "notification/mark-read";
+const MARK_ALL_NOTIFICATIONS_READ = base + "notification/mark-all-read";
 
 export {
   USER_LOGIN_URL,
@@ -56,6 +63,13 @@ export {
   GET_AREA_MANAGER_DRIVER_ROUTES,
   GET_AREA_MANAGER_DRIVER_BY_ID,
   GET_AREA_MANAGER_ORDER_BY_ID,
+  GET_SITE_MANAGER_KPIS,
+  GET_MISSING_EVENTS,
+  GET_BRANDING_DRIVERS,
+  UPDATE_BRANDING,
   GET_REPORTS_TREND,
-  GET_ROUTE_PERFORMANCE
+  GET_ROUTE_PERFORMANCE,
+  GET_NOTIFICATIONS,
+  MARK_NOTIFICATION_READ,
+  MARK_ALL_NOTIFICATIONS_READ
 };
