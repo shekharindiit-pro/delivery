@@ -9,6 +9,7 @@ import {
   GET_PRESIGNED_URL,
   GET_ALL_DROPDOWNS,
   GET_ALL_USERS,
+  GET_USER_BY_ID,
   ADD_USER,
   UPDATE_USER,
   DELETE_USER,
@@ -101,6 +102,11 @@ const HandleApiRequest = () => {
 
   const handle_get_all_users_req = async (data) => {
     const res = await userAxios.post(GET_ALL_USERS, data);
+    return res.data;
+  };
+
+  const handle_get_user_by_id_req = async (data) => {
+    const res = await userAxios.post(GET_USER_BY_ID, data);
     return res.data;
   };
 
@@ -223,6 +229,7 @@ const HandleApiRequest = () => {
     handle_get_presigned_url_req,
     handle_get_all_dropdowns_req,
     handle_get_all_users_req,
+    handle_get_user_by_id_req,
     handle_add_user_req,
     handle_update_user_req,
     handle_delete_user_req,

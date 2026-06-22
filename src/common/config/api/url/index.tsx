@@ -8,6 +8,7 @@ const GET_PRESIGNED_URL = base + "auth/get-presigned-url";
 
 const GET_ALL_DROPDOWNS = base + "admin/get-all-dropdowns";
 const GET_ALL_USERS = base + "admin/get-all-users";
+const GET_USER_BY_ID = base + "admin/get-user-by-id";
 const ADD_USER = base + "admin/add-user";
 const UPDATE_USER = base + "admin/update-user";
 const DELETE_USER = base + "admin/delete-user";
@@ -41,6 +42,7 @@ export {
   USER_FORGOT_PASSWORD,
   GET_ALL_DROPDOWNS,
   GET_ALL_USERS,
+  GET_USER_BY_ID,
   ADD_USER,
   UPDATE_USER,
   RESET_PASSWORD,

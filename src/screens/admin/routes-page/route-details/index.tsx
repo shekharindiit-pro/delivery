@@ -7,7 +7,6 @@ import { ICONS } from "@/contants/icons";
 import {
   OrderDeliveryStatusFilter,
   RouteDetailsFiltersPopover,
-  RouteStatusFilter,
   ServiceTypeFilter,
   type ServiceType,
 } from "@/components/ui/filters-popover";
@@ -108,10 +107,6 @@ const RouteDetailsScreen: React.FC = () => {
     React.useState<ServiceTypeFilter>(
       () => (searchParams.get("serviceType") as ServiceTypeFilter) || "All"
     );
-  const [routeStatusFilter, setRouteStatusFilter] =
-    React.useState<RouteStatusFilter>(
-      () => (searchParams.get("routeStatus") as RouteStatusFilter) || "All"
-    );
   // Route-level status for the header — computed deadline-based on the backend
   // (same rule as the routes/dashboard pages), over ALL the driver's orders.
   const [routeStatus, setRouteStatus] = React.useState<RouteStatus | null>(null);
@@ -167,9 +162,6 @@ const RouteDetailsScreen: React.FC = () => {
         if (serviceTypeFilter !== "All") {
           payload.serviceType = serviceTypeFilter;
         }
-        if (routeStatusFilter !== "All") {
-          payload.riskStatus = routeStatusFilter;
-        }
         const driverByIdReq = isAreaManager
           ? handle_get_area_manager_driver_by_id_req
           : handle_get_driver_by_id_req;
@@ -213,7 +205,7 @@ const RouteDetailsScreen: React.FC = () => {
         setSearching(false);
       }
     },
-    [driverId, deliveryFilter, serviceTypeFilter, routeStatusFilter, page]
+    [driverId, deliveryFilter, serviceTypeFilter, page]
   );
 
   React.useEffect(() => {
@@ -236,11 +228,10 @@ const RouteDetailsScreen: React.FC = () => {
     const params: Record<string, string> = {};
     if (deliveryFilter !== "All") params.status = deliveryFilter;
     if (serviceTypeFilter !== "All") params.serviceType = serviceTypeFilter;
-    if (routeStatusFilter !== "All") params.routeStatus = routeStatusFilter;
     if (appliedSearchRef.current) params.search = appliedSearchRef.current;
     if (page > 1) params.page = String(page);
     setSearchParams(params, { replace: true });
-  }, [deliveryFilter, serviceTypeFilter, routeStatusFilter, page, searching, tableLoading, setSearchParams]);
+  }, [deliveryFilter, serviceTypeFilter, page, searching, tableLoading, setSearchParams]);
 
   // Orders are already filtered (status/service/search) and paginated by the backend.
   const orderRows = React.useMemo<OrderRow[]>(() => {
@@ -391,23 +382,6 @@ const RouteDetailsScreen: React.FC = () => {
             {row.serviceType}
           </div>
         ),
-      },
-      {
-        name: "Route Status",
-        selector: (row: OrderRow) => row.routeStatus,
-        sortable: false,
-        minWidth: "150px",
-        cell: (row: OrderRow) => {
-          const s = routeStatusStyle[row.routeStatus];
-          return (
-            <div
-              className="h-[30px] px-2 rounded-full flex items-center justify-center text-[12px]"
-              style={{ background: s.bg, color: s.text }}
-            >
-              {row.routeStatus}
-            </div>
-          );
-        },
       },
       {
         name: "Delivery Status",
@@ -599,8 +573,7 @@ const RouteDetailsScreen: React.FC = () => {
                 <img src={ICONS.filter} alt="filter" className="w-5 h-5" />
                 <span>Filters</span>
                 {(deliveryFilter !== "All" ||
-                  serviceTypeFilter !== "All" ||
-                  routeStatusFilter !== "All") && (
+                  serviceTypeFilter !== "All") && (
                   <span className="w-2 h-2 rounded-full bg-[#0882df]" />
                 )}
               </button>
@@ -610,12 +583,10 @@ const RouteDetailsScreen: React.FC = () => {
                 onOpenChange={setFiltersOpen}
                 statusValue={deliveryFilter}
                 serviceTypeValue={serviceTypeFilter}
-                routeStatusValue={routeStatusFilter}
                 onApply={(next) => {
                   setPage(1);
                   setDeliveryFilter(next.status);
                   setServiceTypeFilter(next.serviceType);
-                  setRouteStatusFilter(next.routeStatus);
                 }}
               />
             </div>
@@ -631,7 +602,6 @@ const RouteDetailsScreen: React.FC = () => {
           )}
           {!(loading || tableLoading || searching) && orderRows.map((o, idx) => {
             const s = deliveryStatusStyle[o.deliveryStatus];
-            const rs = routeStatusStyle[o.routeStatus];
             return (
               <div
                 key={`${o.orderId}-${idx}`}
@@ -650,12 +620,6 @@ const RouteDetailsScreen: React.FC = () => {
                     )}
                   </div>
                   <div className="flex flex-col items-end gap-2 shrink-0">
-                    <div
-                      className="h-[30px] px-4 rounded-full flex items-center justify-center text-[12px]"
-                      style={{ background: rs.bg, color: rs.text }}
-                    >
-                      {o.routeStatus}
-                    </div>
                     <div
                       className="h-[30px] px-4 rounded-full flex items-center justify-center text-[12px]"
                       style={{ background: s.bg, color: s.text }}

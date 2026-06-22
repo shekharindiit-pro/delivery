@@ -196,22 +196,6 @@ const VpopsRouteDetails: React.FC = () => {
         ),
       },
       {
-        name: "Customer Name",
-        selector: (row: Order) => row.customerName,
-        sortable: false,
-        minWidth: "180px",
-        cell: (row: Order) => (
-          <div className="flex flex-col gap-0.5">
-            <div className="text-[14px] font-normal text-[#070f1b] leading-[21px]">
-              {row.customerName}
-            </div>
-            <div className="text-[12px] text-[#888889] leading-[18px]">
-              {row.customerEmail}
-            </div>
-          </div>
-        ),
-      },
-      {
         name: "Pickup Location",
         selector: (row: Order) => row.pickupLocation,
         sortable: false,

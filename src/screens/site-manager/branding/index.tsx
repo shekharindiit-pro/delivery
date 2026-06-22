@@ -17,6 +17,7 @@ type BrandingRow = {
   vehicleSignLeft: boolean;
   vehicleSignRight: boolean;
   brandingScorePct: number;
+  images?: string[];
   lastUpdated: string;
 };
 
@@ -95,8 +96,11 @@ const calcBrandingScorePct = (
 };
 
 const SiteManagerBranding: React.FC = () => {
-  const { handle_get_branding_drivers_req, handle_update_branding_req } =
-    HandleApiRequest();
+  const {
+    handle_get_branding_drivers_req,
+    handle_update_branding_req,
+    handle_get_presigned_url_req,
+  } = HandleApiRequest();
   const [loading, setLoading] = React.useState(true);
   const [rows, setRows] = React.useState<BrandingRow[]>([]);
   const [search, setSearch] = React.useState("");
@@ -137,6 +141,56 @@ const SiteManagerBranding: React.FC = () => {
   const [qLeftSign, setQLeftSign] = React.useState<YesNo>("Yes");
   const [qRightSign, setQRightSign] = React.useState<YesNo>("Yes");
 
+  // Branding photos: already-saved S3 URLs the user keeps + newly picked files to upload.
+  const [imageUrls, setImageUrls] = React.useState<string[]>([]);
+  const [imageFiles, setImageFiles] = React.useState<File[]>([]);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Object-URL previews for the freshly picked files (revoked when files change/unmount).
+  const filePreviews = React.useMemo(
+    () => imageFiles.map((f) => ({ file: f, url: URL.createObjectURL(f) })),
+    [imageFiles]
+  );
+  React.useEffect(() => {
+    return () => filePreviews.forEach((p) => URL.revokeObjectURL(p.url));
+  }, [filePreviews]);
+
+  const addFiles = (list: FileList | null) => {
+    if (!list?.length) return;
+    const picked = Array.from(list).filter((f) => {
+      if (!f.type.match("image.*")) {
+        toast.error("Please select an image (jpeg, jpg or png)");
+        return false;
+      }
+      if (f.size > 5 * 1024 * 1024) {
+        toast.error(`${f.name} is larger than 5MB`);
+        return false;
+      }
+      return true;
+    });
+    if (picked.length) setImageFiles((prev) => [...prev, ...picked]);
+  };
+
+  // Upload one file to S3 via a presigned URL; returns the final URL or null on failure.
+  const uploadToS3 = async (file: File): Promise<string | null> => {
+    try {
+      const res = await handle_get_presigned_url_req({
+        fileName: file.name,
+        fileType: file.type,
+      });
+      if (!res.success) return null;
+      const { url, newfileUrl } = res.body;
+      const up = await fetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      return up.ok ? newfileUrl : null;
+    } catch {
+      return null;
+    }
+  };
+
   const openUpdate = React.useCallback(
     (driverId: string) => {
       const row = rows.find((r) => r.driverId === driverId);
@@ -145,6 +199,8 @@ const SiteManagerBranding: React.FC = () => {
       setQDdsId(row?.ddsId ? "Yes" : "No");
       setQLeftSign(row?.vehicleSignLeft ? "Yes" : "No");
       setQRightSign(row?.vehicleSignRight ? "Yes" : "No");
+      setImageUrls(row?.images ?? []);
+      setImageFiles([]);
       setUpdateOpen(true);
     },
     [rows]
@@ -491,6 +547,88 @@ const SiteManagerBranding: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                {/* Optional photos — uploaded to S3 on Update */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click();
+                  }}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    addFiles(e.dataTransfer.files);
+                  }}
+                  className="border-2 border-dashed border-[#bcdcf5] bg-[#f5f9ff] rounded-[14px] px-4 py-8 flex flex-col items-center text-center cursor-pointer hover:bg-[#eef5ff] transition-colors"
+                >
+                  <Icon icon="solar:gallery-add-bold" className="text-[#0882df] text-[40px]" />
+                  <div className="mt-3 text-[16px] font-bold text-[#070f1b]">
+                    Upload Images (Optional)
+                  </div>
+                  <div className="mt-1 text-[13px] text-[#888889]">
+                    Drag and drop here or{" "}
+                    <span className="text-[#0882df] underline">click to upload</span>
+                  </div>
+                  <div className="mt-1 text-[12px] text-[#888889]">
+                    Supported Formats: jpeg, jpg or png
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/jpg,image/png"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      addFiles(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+
+                {(imageUrls.length > 0 || filePreviews.length > 0) && (
+                  <div className="flex flex-wrap gap-3">
+                    {imageUrls.map((url) => (
+                      <div key={url} className="relative w-[72px] h-[72px]">
+                        <img
+                          src={url}
+                          alt="Branding"
+                          className="w-full h-full object-cover rounded-[10px] border border-[#eff1f8]"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove image"
+                          onClick={() =>
+                            setImageUrls((prev) => prev.filter((u) => u !== url))
+                          }
+                          className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-[#f04949] text-white flex items-center justify-center"
+                        >
+                          <Icon icon="mdi:close" className="text-[14px]" />
+                        </button>
+                      </div>
+                    ))}
+                    {filePreviews.map((p, idx) => (
+                      <div key={p.url} className="relative w-[72px] h-[72px]">
+                        <img
+                          src={p.url}
+                          alt="New branding"
+                          className="w-full h-full object-cover rounded-[10px] border border-[#eff1f8]"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove image"
+                          onClick={() =>
+                            setImageFiles((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-[#f04949] text-white flex items-center justify-center"
+                        >
+                          <Icon icon="mdi:close" className="text-[14px]" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -509,12 +647,25 @@ const SiteManagerBranding: React.FC = () => {
                   const nextRight = qRightSign === "Yes";
                   try {
                     setSaving(true);
+                    // Upload any newly picked photos to S3 first, then send the full URL
+                    // list (kept existing + freshly uploaded) with the branding update.
+                    const uploaded = await Promise.all(
+                      imageFiles.map((f) => uploadToS3(f))
+                    );
+                    const okUploaded = uploaded.filter(
+                      (u): u is string => Boolean(u)
+                    );
+                    if (okUploaded.length < imageFiles.length) {
+                      toast.error("Some images failed to upload");
+                    }
+                    const nextImages = [...imageUrls, ...okUploaded];
                     const res = await handle_update_branding_req({
                       id: activeRow.driverId,
                       uniform: nextUniform,
                       ddsId: nextDdsId,
                       vehicleSignLeft: nextLeft,
                       vehicleSignRight: nextRight,
+                      images: nextImages,
                     });
                     if (res.success) {
                       const nextScore =
@@ -530,6 +681,7 @@ const SiteManagerBranding: React.FC = () => {
                                 vehicleSignLeft: nextLeft,
                                 vehicleSignRight: nextRight,
                                 brandingScorePct: nextScore,
+                                images: res.body?.images ?? nextImages,
                                 lastUpdated: "Just now",
                               }
                             : r

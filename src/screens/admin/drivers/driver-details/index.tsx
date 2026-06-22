@@ -290,20 +290,6 @@ const DriverDetails: React.FC = () => {
         ),
       },
       {
-        name: "Customer Name",
-        minWidth: "210px",
-        cell: (row: DriverOrderRow) => (
-          <div className="min-w-0">
-            <div className="text-[14px] text-[#070f1b] leading-[21px] truncate">
-              {row.customerName}
-            </div>
-            <div className="text-[11px] text-[#888889] leading-[16.5px] truncate">
-              {row.customerEmail}
-            </div>
-          </div>
-        ),
-      },
-      {
         name: "Pickup Location",
         minWidth: "180px",
         cell: (row: DriverOrderRow) => (

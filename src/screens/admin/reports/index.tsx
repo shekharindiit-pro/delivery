@@ -51,8 +51,9 @@ const Reports: React.FC = () => {
   // on the heavier route-performance aggregation. The trend buckets orders over the
   // delivery-target date window (default: last 7 days); "delivered" counts orders
   // carrying a PODcompletion / DeliveryDeparture / DeliveryArrival timestamp. Route
-  // performance groups all orders by driver (one route per driver, overall) and compares
-  // each route's expected pace (% of its delivery window elapsed) vs actual pace.
+  // performance groups today's orders by driver (one route per driver) and compares each
+  // route's expected pace (orders that should be done by now on the 7 AM..9 PM shift clock)
+  // vs actual pace (orders delivered so far) — the same shift basis as the routes list.
   const { handle_get_reports_trend_req, handle_get_route_performance_req } =
     HandleApiRequest();
   const [trend, setTrend] = React.useState<TrendPoint[]>([]);

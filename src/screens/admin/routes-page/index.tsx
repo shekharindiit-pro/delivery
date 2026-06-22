@@ -11,7 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Sentry } from "react-activity";
 
 type RouteStatus = "At Risk" | "On Track" | "Delayed" | "Completed";
-type StatusFilter = "All" | RouteStatus | "Behind Pace";
+type StatusFilter = "All" | RouteStatus;
 type DateFilter = "Today" | "This Week" | "This Month" | "Custom";
 
 type RouteRow = {

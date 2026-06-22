@@ -22,8 +22,8 @@ import { Sentry } from "react-activity";
 type AreaPerformance = {
   code: string;
   name: string;
-  expected: number;
-  actual: number;
+  completed: number;
+  onTrack: number;
   atRisk: number;
 };
 
@@ -80,6 +80,8 @@ const Dashboard: React.FC = () => {
     grossProfit: 0,
     atRiskDeliveries: 0,
   });
+  const [pendingDdsPickups, setPendingDdsPickups] = React.useState(0);
+  const [atRiskOrders, setAtRiskOrders] = React.useState(0);
   const [behindPaceRoutes, setBehindPaceRoutes] = React.useState(0);
 
   // Single dashboard call: returns both the at-risk routes and the overview stats
@@ -97,14 +99,16 @@ const Dashboard: React.FC = () => {
             atRiskDeliveries: res.body.stats.atRiskDeliveries || 0,
           });
         }
+        setPendingDdsPickups(res.body?.pendingDdsPickups || 0);
+        setAtRiskOrders(res.body?.atRiskOrders || 0);
         setBehindPaceRoutes(res.body?.behindPaceRoutes || 0);
         if (Array.isArray(res.body?.areaPerformance)) {
           setChartData(
             res.body.areaPerformance.map((a: any) => ({
               code: a.code || a.name || "N/A",
               name: a.name || "Unknown",
-              expected: a.expected || 0,
-              actual: a.actual || 0,
+              completed: a.completed || 0,
+              onTrack: a.onTrack || 0,
               atRisk: a.atRisk || 0,
             }))
           );
@@ -289,26 +293,74 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Alert — only when there are behind-pace routes */}
-      {behindPaceRoutes > 0 && (
-        <div className="bg-[rgba(255,210,85,0.15)] rounded-[10px] p-3 sm:p-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="w-[35px] h-[35px] bg-[#ffa600] rounded-[6px] flex items-center justify-center">
+      {/* Alerts — each shows only when its count > 0 */}
+      {pendingDdsPickups > 0 && (
+        <div className="bg-[rgba(255,166,0,0.08)] rounded-[12px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-[40px] h-[40px] bg-[#ffa600] rounded-[8px] flex items-center justify-center shrink-0">
               <Icon icon="mdi:alert" className="text-white text-xl" />
             </div>
-            <div className="flex flex-col gap-1">
-              <div className="text-[12px] font-medium text-[#ffa600]">
+            <div className="flex flex-col gap-0.5">
+              <div className="text-[14px] font-semibold text-[#ffa600]">
+                DDS Next Day Pickups Pending
+              </div>
+              <div className="text-[12px] text-[#070f1b]/70">
+                {pendingDdsPickups} pickup order{pendingDdsPickups === 1 ? " is" : "s are"}{" "}
+                still unassigned and require action.
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={() => navigate("/admin/routes")}
+            className="bg-white border border-[rgba(255,166,0,0.4)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#ffa600] w-full sm:w-auto shrink-0"
+          >
+            View Details
+          </button>
+        </div>
+      )}
+      {atRiskOrders > 0 && (
+        <div className="bg-[rgba(240,73,73,0.08)] rounded-[12px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-[40px] h-[40px] bg-[#f04949] rounded-[8px] flex items-center justify-center shrink-0">
+              <Icon icon="mdi:alert" className="text-white text-xl" />
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <div className="text-[14px] font-semibold text-[#f04949]">
+                At-Risk Alert — {atRiskOrders} Order{atRiskOrders === 1 ? "" : "s"} Behind Schedule
+              </div>
+              <div className="text-[12px] text-[#070f1b]/70">
+                {atRiskOrders} order{atRiskOrders === 1 ? "" : "s"} may be delayed.
+                Immediate review required.
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={() => navigate("/admin/routes?status=At Risk")}
+            className="bg-white border border-[rgba(240,73,73,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#f04949] w-full sm:w-auto shrink-0"
+          >
+            View Details
+          </button>
+        </div>
+      )}
+      {behindPaceRoutes > 0 && (
+        <div className="bg-[rgba(255,210,85,0.15)] rounded-[12px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-[40px] h-[40px] bg-[#ffa600] rounded-[8px] flex items-center justify-center shrink-0">
+              <Icon icon="mdi:alert" className="text-white text-xl" />
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <div className="text-[14px] font-semibold text-[#ffa600]">
                 DDS Next-Day Alert
               </div>
-              <div className="text-[11px] text-[#070f1b]/70">
+              <div className="text-[12px] text-[#070f1b]/70">
                 {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"}{" "}
                 behind pace today and may impact next-day readiness.
               </div>
             </div>
           </div>
           <button
-            onClick={() => navigate("/admin/routes?status=Behind Pace")}
-            className="bg-[#fff8e6] border border-[rgba(8,130,223,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#0882df] w-full sm:w-auto"
+            onClick={() => navigate("/admin/routes?status=At Risk")}
+            className="bg-white border border-[rgba(255,166,0,0.4)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#ffa600] w-full sm:w-auto shrink-0"
           >
             View Details
           </button>
@@ -337,12 +389,12 @@ const Dashboard: React.FC = () => {
             </div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-[#070f1b]">
               <div className="flex items-center gap-2">
-                <span className="w-[10px] h-[10px] rounded-full bg-[#0882df]" />
-                Expected Pace
+                <span className="w-[10px] h-[10px] rounded-full bg-[#01daae]" />
+                Completed
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-[10px] h-[10px] rounded-full bg-[#01daae]" />
-                Actual Pace
+                <span className="w-[10px] h-[10px] rounded-full bg-[#462dba]" />
+                On Track
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-[10px] h-[10px] rounded-full bg-[#ffa600]" />
@@ -393,8 +445,8 @@ const Dashboard: React.FC = () => {
                     fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="expected" name="Expected" fill="#0882df" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="actual" name="Actual" fill="#01daae" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="completed" name="Completed" fill="#01daae" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="onTrack" name="On Track" fill="#462dba" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="atRisk" name="At Risk" fill="#ffa600" radius={[4, 4, 0, 0]} />
               </RechartsBarChart>
             </ResponsiveContainer>

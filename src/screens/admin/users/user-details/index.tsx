@@ -70,7 +70,7 @@ const UserDetails: React.FC = () => {
   const [pendingStatus, setPendingStatus] = React.useState<"active" | "inactive" | null>(null);
   const [statusLoading, setStatusLoading] = React.useState(false);
 
-  const { handle_get_all_dropdowns_req, handle_update_user_req, handle_get_presigned_url_req } = HandleApiRequest();
+  const { handle_get_all_dropdowns_req, handle_get_user_by_id_req, handle_update_user_req, handle_get_presigned_url_req } = HandleApiRequest();
 
   // Helper function to get role name from value
   const getRoleName = (roleValue: string) => {
@@ -371,8 +371,44 @@ const UserDetails: React.FC = () => {
     [userId]
   );
 
+  // On direct open / refresh there's no navigation state, so fetch the real user by the
+  // URL :userId — gives us the actual person + their assigned sites (real Active Sites)
+  // instead of the mock directory/fallback.
+  const [fetchedUser, setFetchedUser] = React.useState<UserProfile | null>(null);
+
+  React.useEffect(() => {
+    if (stateUser || !userId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await handle_get_user_by_id_req({ id: userId });
+        const u = res?.body;
+        if (!u || cancelled) return;
+        const siteArr = Array.isArray(u.site) ? u.site : u.site ? [u.site] : [];
+        const profile: any = {
+          id: u._id,
+          name: u.name,
+          role: (u.role?.name || u.role) as UserRole,
+          email: u.email,
+          phone: u.phone,
+          area: (u.area?.name || "All") as UserArea,
+          site: siteArr.map((s: any) => s?.name).filter(Boolean).join(", ") || undefined,
+          siteIds: siteArr.map((s: any) => String(s?._id || s)).filter(Boolean),
+          avatar: u.profile_picture || IMAGES.Avatar1,
+          status: u.status === "active" ? "Active" : "Inactive",
+        };
+        setFetchedUser(profile);
+      } catch {
+        // ignore — falls back to mock directory/fallback below
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [stateUser, userId]);
+
   const user: UserProfile =
-    userFromState ?? userDirectory[userId ?? ""] ?? fallbackUser;
+    userFromState ?? fetchedUser ?? userDirectory[userId ?? ""] ?? fallbackUser;
 
   const onUpdateSubmit = async (data: any) => {
     try {

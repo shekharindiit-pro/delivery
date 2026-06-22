@@ -41,6 +41,10 @@ const timeAgo = (iso?: string): string => {
   return `${days} day${days > 1 ? "s" : ""} ago`;
 };
 
+// Timezones the website supports (DST-aware America/* zones, mapped on the backend).
+// Changing this drives ALL date filtering + time display for the logged-in user.
+const TIMEZONES = ["EST", "CST", "MST", "PST", "AKST", "HST", "AST"];
+
 // Route-details deep link per role (matches Routes.tsx).
 const routeDetailsPath = (
   roleName?: string,
@@ -57,7 +61,11 @@ const routeDetailsPath = (
 const Header: React.FC<HeaderProps> = ({ title, toggleSidebar }) => {
   const [open, setOpen] = React.useState(false);
   const navigate = useNavigate();
-  const { user, token } = useAuth();
+  const { user, token, updateUser } = useAuth();
+
+  // Selected timezone (the user's own, persisted on users.timezone). Defaults to EST.
+  const [tz, setTz] = React.useState<string>((user as any)?.timezone || "EST");
+  const [savingTz, setSavingTz] = React.useState(false);
 
   const [notifications, setNotifications] = React.useState<NotificationItem[]>(
     []
@@ -142,6 +150,31 @@ const Header: React.FC<HeaderProps> = ({ title, toggleSidebar }) => {
     }
   };
 
+  // Keep the dropdown in sync if the user record changes (e.g. after login).
+  React.useEffect(() => {
+    if ((user as any)?.timezone) setTz((user as any).timezone);
+  }, [user]);
+
+  // Persist the chosen tz on the user, then reload so every page refetches with the new
+  // timezone (the backend now filters/displays by users.timezone for this user).
+  const handleTzChange = async (
+    e: React.ChangeEvent<HTMLSelectElement>
+  ) => {
+    const next = e.target.value;
+    if (next === tz || savingTz) return;
+    const prev = tz;
+    setTz(next);
+    setSavingTz(true);
+    try {
+      await apiRef.current.handle_get_update_profile_req({ timezone: next });
+      await updateUser({ timezone: next } as any);
+      window.location.reload();
+    } catch {
+      setTz(prev);
+      setSavingTz(false);
+    }
+  };
+
   return (
     <header className="bg-white border-b border-[#eff1f8] px-4 sm:px-6 py-[17px]">
       <div className="flex items-center justify-between gap-3 sm:gap-4 min-w-0">
@@ -167,6 +200,22 @@ const Header: React.FC<HeaderProps> = ({ title, toggleSidebar }) => {
         </div>
 
         <div className="flex items-center gap-3 sm:gap-6 shrink-0">
+          {/* Timezone selector — drives date filtering + time display for this user */}
+          <select
+            value={tz}
+            onChange={handleTzChange}
+            disabled={savingTz}
+            aria-label="Select timezone"
+            title="Timezone — changes how routes, alerts and times are shown"
+            className="h-10 rounded-lg border border-[#eff1f8] bg-white px-2 sm:px-3 text-[12px] sm:text-[13px] font-medium text-[#070f1b] cursor-pointer hover:bg-[#f8f8fa] focus:outline-none focus:ring-2 focus:ring-[#0882df]/20 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {TIMEZONES.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() => setOpen(true)}
