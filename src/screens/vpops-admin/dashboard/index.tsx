@@ -240,75 +240,51 @@ const VpopsAdminDashboard: React.FC = () => {
     <div className="flex flex-col gap-4 w-full">
       {/* Alerts — each shows only when its count > 0 */}
       {pendingDdsPickups > 0 && (
-        <div className="bg-[rgba(255,166,0,0.08)] rounded-[12px] p-[6px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-          <div className="flex gap-[10px] items-center flex-1 min-w-0">
-            <div className="bg-[#ffa600] rounded-[8px] size-[40px] flex items-center justify-center shrink-0">
-              <Icon icon="mdi:alert-circle" className="text-white text-[20px]" aria-hidden="true" />
-            </div>
-            <div className="flex flex-col gap-[3px] min-w-0">
-              <p className="text-[14px] font-semibold text-[#ffa600] leading-normal">
-                DDS Next Day Pickups Pending
-              </p>
-              <p className="text-[12px] font-normal text-[#070f1b] opacity-70 leading-normal">
-                {pendingDdsPickups} pickup order{pendingDdsPickups === 1 ? " is" : "s are"} still
-                unassigned and require action.
-              </p>
-            </div>
+        <div className="bg-[rgba(255,166,0,0.08)] rounded-[12px] p-[6px] flex gap-[10px] items-center w-full">
+          <div className="bg-[#ffa600] rounded-[8px] size-[40px] flex items-center justify-center shrink-0">
+            <Icon icon="mdi:alert-circle" className="text-white text-[20px]" aria-hidden="true" />
           </div>
-          <button
-            onClick={() => navigate("/vpops-admin/routes")}
-            className="bg-white border border-[rgba(255,166,0,0.4)] rounded-[10px] px-3 py-[10px] text-[12px] font-medium text-[#ffa600] whitespace-nowrap shrink-0 hover:bg-[rgba(255,166,0,0.06)] transition-colors"
-          >
-            View Details
-          </button>
+          <div className="flex flex-col gap-[3px] min-w-0">
+            <p className="text-[14px] font-semibold text-[#ffa600] leading-normal">
+              DDS Next Day Pickups Pending
+            </p>
+            <p className="text-[12px] font-normal text-[#070f1b] opacity-70 leading-normal">
+              {pendingDdsPickups} pickup order{pendingDdsPickups === 1 ? " is" : "s are"} still
+              unassigned and require action.
+            </p>
+          </div>
         </div>
       )}
       {atRiskOrders > 0 && (
-        <div className="bg-[rgba(240,73,73,0.08)] rounded-[12px] p-[6px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-          <div className="flex gap-[10px] items-center flex-1 min-w-0">
-            <div className="bg-[#f04949] rounded-[8px] size-[40px] flex items-center justify-center shrink-0">
-              <Icon icon="mdi:alert-circle" className="text-white text-[20px]" aria-hidden="true" />
-            </div>
-            <div className="flex flex-col gap-[3px] min-w-0">
-              <p className="text-[14px] font-semibold text-[#f04949] leading-normal">
-                At-Risk Alert — {atRiskOrders} Order{atRiskOrders === 1 ? "" : "s"} Behind Schedule
-              </p>
-              <p className="text-[12px] font-normal text-[#070f1b] opacity-70 leading-normal">
-                {atRiskOrders} order{atRiskOrders === 1 ? "" : "s"} may be delayed. Immediate
-                review required.
-              </p>
-            </div>
+        <div className="bg-[rgba(240,73,73,0.08)] rounded-[12px] p-[6px] flex gap-[10px] items-center w-full">
+          <div className="bg-[#f04949] rounded-[8px] size-[40px] flex items-center justify-center shrink-0">
+            <Icon icon="mdi:alert-circle" className="text-white text-[20px]" aria-hidden="true" />
           </div>
-          <button
-            onClick={() => navigate("/vpops-admin/routes?status=At Risk")}
-            className="bg-white border border-[rgba(240,73,73,0.3)] rounded-[10px] px-3 py-[10px] text-[12px] font-medium text-[#f04949] whitespace-nowrap shrink-0 hover:bg-[rgba(240,73,73,0.06)] transition-colors"
-          >
-            View Details
-          </button>
+          <div className="flex flex-col gap-[3px] min-w-0">
+            <p className="text-[14px] font-semibold text-[#f04949] leading-normal">
+              At-Risk Alert — {atRiskOrders} Order{atRiskOrders === 1 ? "" : "s"} Behind Schedule
+            </p>
+            <p className="text-[12px] font-normal text-[#070f1b] opacity-70 leading-normal">
+              {atRiskOrders} order{atRiskOrders === 1 ? "" : "s"} may be delayed. Immediate
+              review required.
+            </p>
+          </div>
         </div>
       )}
       {behindPaceRoutes > 0 && (
-        <div className="bg-[rgba(255,210,85,0.15)] rounded-[12px] p-[6px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-          <div className="flex gap-[10px] items-center flex-1 min-w-0">
-            <div className="bg-[#ffa600] rounded-[8px] size-[40px] flex items-center justify-center shrink-0">
-              <Icon icon="mdi:alert-circle" className="text-white text-[20px]" aria-hidden="true" />
-            </div>
-            <div className="flex flex-col gap-[3px] min-w-0">
-              <p className="text-[14px] font-semibold text-[#ffa600] leading-normal">
-                DDS Next-Day Alert
-              </p>
-              <p className="text-[12px] font-normal text-[#070f1b] opacity-70 leading-normal">
-                {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"} behind pace
-                today and may impact next-day readiness.
-              </p>
-            </div>
+        <div className="bg-[rgba(255,210,85,0.15)] rounded-[12px] p-[6px] flex gap-[10px] items-center w-full">
+          <div className="bg-[#ffa600] rounded-[8px] size-[40px] flex items-center justify-center shrink-0">
+            <Icon icon="mdi:alert-circle" className="text-white text-[20px]" aria-hidden="true" />
           </div>
-          <button
-            onClick={() => navigate("/vpops-admin/routes?status=At Risk")}
-            className="bg-white border border-[rgba(255,166,0,0.4)] rounded-[10px] px-3 py-[10px] text-[12px] font-medium text-[#ffa600] whitespace-nowrap shrink-0 hover:bg-[rgba(255,166,0,0.06)] transition-colors"
-          >
-            View Details
-          </button>
+          <div className="flex flex-col gap-[3px] min-w-0">
+            <p className="text-[14px] font-semibold text-[#ffa600] leading-normal">
+              DDS Next-Day Alert
+            </p>
+            <p className="text-[12px] font-normal text-[#070f1b] opacity-70 leading-normal">
+              {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"} behind pace
+              today and may impact next-day readiness.
+            </p>
+          </div>
         </div>
       )}
 

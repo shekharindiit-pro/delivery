@@ -295,75 +295,51 @@ const Dashboard: React.FC = () => {
     <div className="flex flex-col gap-6">
       {/* Alerts — each shows only when its count > 0 */}
       {pendingDdsPickups > 0 && (
-        <div className="bg-[rgba(255,166,0,0.08)] rounded-[12px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-[40px] h-[40px] bg-[#ffa600] rounded-[8px] flex items-center justify-center shrink-0">
-              <Icon icon="mdi:alert" className="text-white text-xl" />
+        <div className="bg-[rgba(255,166,0,0.08)] rounded-[12px] p-3 flex items-center gap-3">
+          <div className="w-[40px] h-[40px] bg-[#ffa600] rounded-[8px] flex items-center justify-center shrink-0">
+            <Icon icon="mdi:alert" className="text-white text-xl" />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <div className="text-[14px] font-semibold text-[#ffa600]">
+              DDS Next Day Pickups Pending
             </div>
-            <div className="flex flex-col gap-0.5">
-              <div className="text-[14px] font-semibold text-[#ffa600]">
-                DDS Next Day Pickups Pending
-              </div>
-              <div className="text-[12px] text-[#070f1b]/70">
-                {pendingDdsPickups} pickup order{pendingDdsPickups === 1 ? " is" : "s are"}{" "}
-                still unassigned and require action.
-              </div>
+            <div className="text-[12px] text-[#070f1b]/70">
+              {pendingDdsPickups} pickup order{pendingDdsPickups === 1 ? " is" : "s are"}{" "}
+              still unassigned and require action.
             </div>
           </div>
-          <button
-            onClick={() => navigate("/admin/routes")}
-            className="bg-white border border-[rgba(255,166,0,0.4)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#ffa600] w-full sm:w-auto shrink-0"
-          >
-            View Details
-          </button>
         </div>
       )}
       {atRiskOrders > 0 && (
-        <div className="bg-[rgba(240,73,73,0.08)] rounded-[12px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-[40px] h-[40px] bg-[#f04949] rounded-[8px] flex items-center justify-center shrink-0">
-              <Icon icon="mdi:alert" className="text-white text-xl" />
+        <div className="bg-[rgba(240,73,73,0.08)] rounded-[12px] p-3 flex items-center gap-3">
+          <div className="w-[40px] h-[40px] bg-[#f04949] rounded-[8px] flex items-center justify-center shrink-0">
+            <Icon icon="mdi:alert" className="text-white text-xl" />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <div className="text-[14px] font-semibold text-[#f04949]">
+              At-Risk Alert — {atRiskOrders} Order{atRiskOrders === 1 ? "" : "s"} Behind Schedule
             </div>
-            <div className="flex flex-col gap-0.5">
-              <div className="text-[14px] font-semibold text-[#f04949]">
-                At-Risk Alert — {atRiskOrders} Order{atRiskOrders === 1 ? "" : "s"} Behind Schedule
-              </div>
-              <div className="text-[12px] text-[#070f1b]/70">
-                {atRiskOrders} order{atRiskOrders === 1 ? "" : "s"} may be delayed.
-                Immediate review required.
-              </div>
+            <div className="text-[12px] text-[#070f1b]/70">
+              {atRiskOrders} order{atRiskOrders === 1 ? "" : "s"} may be delayed.
+              Immediate review required.
             </div>
           </div>
-          <button
-            onClick={() => navigate("/admin/routes?status=At Risk")}
-            className="bg-white border border-[rgba(240,73,73,0.3)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#f04949] w-full sm:w-auto shrink-0"
-          >
-            View Details
-          </button>
         </div>
       )}
       {behindPaceRoutes > 0 && (
-        <div className="bg-[rgba(255,210,85,0.15)] rounded-[12px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-[40px] h-[40px] bg-[#ffa600] rounded-[8px] flex items-center justify-center shrink-0">
-              <Icon icon="mdi:alert" className="text-white text-xl" />
+        <div className="bg-[rgba(255,210,85,0.15)] rounded-[12px] p-3 flex items-center gap-3">
+          <div className="w-[40px] h-[40px] bg-[#ffa600] rounded-[8px] flex items-center justify-center shrink-0">
+            <Icon icon="mdi:alert" className="text-white text-xl" />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <div className="text-[14px] font-semibold text-[#ffa600]">
+              DDS Next-Day Alert
             </div>
-            <div className="flex flex-col gap-0.5">
-              <div className="text-[14px] font-semibold text-[#ffa600]">
-                DDS Next-Day Alert
-              </div>
-              <div className="text-[12px] text-[#070f1b]/70">
-                {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"}{" "}
-                behind pace today and may impact next-day readiness.
-              </div>
+            <div className="text-[12px] text-[#070f1b]/70">
+              {behindPaceRoutes} route{behindPaceRoutes === 1 ? " is" : "s are"}{" "}
+              behind pace today and may impact next-day readiness.
             </div>
           </div>
-          <button
-            onClick={() => navigate("/admin/routes?status=At Risk")}
-            className="bg-white border border-[rgba(255,166,0,0.4)] rounded-[10px] px-3 py-2 text-[12px] font-medium text-[#ffa600] w-full sm:w-auto shrink-0"
-          >
-            View Details
-          </button>
         </div>
       )}
 
