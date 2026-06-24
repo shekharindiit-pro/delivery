@@ -145,22 +145,24 @@ const SiteManagerMissingEvents: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Alert */}
-      <div className="bg-[#fef0f0] rounded-[12px] px-4 py-3 flex items-start gap-3">
-        <div className="w-9 h-9 rounded-[8px] bg-[#f04949] flex items-center justify-center shrink-0">
-          <Icon icon="mdi:alert" className="text-white text-[18px]" />
-        </div>
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-[#f04949] leading-[18px]">
-            Immediate Action Required
+      {/* Alert — only when there are orders missing events */}
+      {totalCount > 0 && (
+        <div className="bg-[#fef0f0] rounded-[12px] px-4 py-3 flex items-start gap-3">
+          <div className="w-9 h-9 rounded-[8px] bg-[#f04949] flex items-center justify-center shrink-0">
+            <Icon icon="mdi:alert" className="text-white text-[18px]" />
           </div>
-          <div className="text-[12px] text-[#888889] leading-[16px]">
-            {totalCount} undelivered packages are missing delivery events. Events
-            must be added to maintain chain of custody and ensure accurate
-            reporting.
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold text-[#f04949] leading-[18px]">
+              Immediate Action Required
+            </div>
+            <div className="text-[12px] text-[#888889] leading-[16px]">
+              {totalCount} undelivered packages are missing delivery events. Events
+              must be added to maintain chain of custody and ensure accurate
+              reporting.
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Title */}
       <div>
