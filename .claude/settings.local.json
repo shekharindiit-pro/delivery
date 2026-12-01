@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(npm run build:*)",
+      "Read(//Users/indiit/Documents/vishal/vishal/wayneswings-frontend/src/common/methods/axios/handle_requests/**)",
+      "Read(//Users/indiit/Documents/vishal/vishal/wayneswings-frontend/src/pages/auth/login/**)",
+      "Read(//Users/indiit/Documents/vishal/vishal/wayneswings-frontend/src/**)",
+      "Read(//Applications/XAMPP/xamppfiles/htdocs/html/eshtec_project/resources/views/**)",
+      "Read(//Applications/XAMPP/xamppfiles/htdocs/html/eshtec_project/**)",
+      "Read(//Users/indiit/Documents/vishal/vishal/delivery-backend/passport/**)",
+      "Read(//Users/indiit/Documents/vishal/vishal/delivery-backend/**)",
+      "Bash(npx tsc:*)",
+      "Bash(node:*)",
+      "Read(//Users/indiit/Documents/vishal/vishal/wayneswings-frontend/**)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
